@@ -2,8 +2,10 @@
   "name": "nexa-pi-controller-tests",
   "private": true,
   "scripts": {
-    "test": "node --test tests/test_app.js tests/test_service_worker.js",
-    "test:coverage": "c8 --all --include=nexa_pi_controller/static/app.js --reporter=text --reporter=lcov npm test"
+    "test": "npm run test:js && npm run test:python",
+    "test:js": "node --test tests/test_app.js tests/test_service_worker.js",
+    "test:python": "PYTHONPATH=. \"${PYTHON:-python3}\" -m coverage run --source=nexa_pi_controller -m unittest discover -s tests && PYTHONPATH=. \"${PYTHON:-python3}\" -m coverage report",
+    "test:coverage": "c8 --all --include=nexa_pi_controller/static/app.js --reporter=text --reporter=lcov npm run test:js && npm run test:python"
   },
   "devDependencies": {
     "c8": "^9.1.0",

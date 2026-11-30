@@ -1,9 +1,12 @@
+import importlib
+import runpy
 import unittest
 import re
 import os
 import tempfile
+import warnings
 from collections import deque
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("AUTH_USERNAME", "admin")
@@ -127,6 +130,124 @@ class WebUiTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_api_authentication_middleware_handles_invalid_sessions(self):
+        with self.client.session_transaction() as session:
+            session["user_id"] = "not-an-integer"
+        response = self.client.get("/api/devices")
+        self.assertEqual(response.status_code, 401)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("user_id", session)
+
+    def test_password_change_required_api_access_and_login_page(self):
+        with webui.app.test_request_context("/api/devices"):
+            webui.g.current_user = {"must_change_password": True}
+            response = webui.require_login()
+            self.assertEqual(response[1], 403)
+            self.assertEqual(response[0].get_json(), {"error": "password change required"})
+
+        with self.client.session_transaction() as session:
+            session.clear()
+        response = self.client.get("/login")
+        self.assertEqual(response.status_code, 200)
+
+        with self.client.session_transaction() as session:
+            session["user_id"] = self.admin["id"]
+            session["session_version"] = self.admin["session_version"] + 1
+        response = self.client.get("/api/devices")
+        self.assertEqual(response.status_code, 401)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("user_id", session)
+
+    def test_user_store_initialization_failures_return_setup_responses(self):
+        for error, expected_message in (
+            (webui.user_store.BootstrapRequiredError(), "Initial administrator setup is required"),
+            (webui.user_store.LastAdminError(), "No active administrator is configured"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(webui.user_store, "initialize", side_effect=error), \
+                        patch.object(webui.logger, "error"), \
+                        patch.object(webui.logger, "exception"):
+                    api_response = self.client.get("/api/devices")
+                    page_response = self.client.get("/")
+                self.assertEqual(api_response.status_code, 503)
+                self.assertEqual(api_response.json, {"error": expected_message})
+                self.assertEqual(page_response.status_code, 503)
+                self.assertIn("setup", page_response.get_data(as_text=True).lower())
+
+    def test_webui_helpers_delegate_and_receiver_handles_start_failures(self):
+        with patch.object(webui.storage, "save_state") as save_state, \
+                patch.object(webui.storage, "save_timers") as save_timers, \
+                patch.object(webui.radio, "transmit", return_value="sent") as transmit, \
+                patch.object(webui.radio, "apply", return_value="applied") as apply:
+            webui.save_state({"0": True})
+            webui.save_timers()
+            self.assertEqual(webui.transmit(True, 0), "sent")
+            self.assertEqual(webui.apply(0, True), "applied")
+        save_state.assert_called_once_with({"0": True})
+        save_timers.assert_called_once_with(webui.timers)
+        transmit.assert_called_once_with(True, 0, 0)
+        apply.assert_called_once()
+
+        webui.receiver_listener = None
+        listener = Mock()
+        listener.start.side_effect = RuntimeError("start failed")
+        listener.stop.side_effect = RuntimeError("stop failed")
+        with patch.object(webui.receiver, "Receiver", return_value=listener), \
+                patch.object(webui.logger, "warning") as warning, \
+                patch.object(webui.logger, "exception") as exception:
+            self.assertIsNone(webui.start_receiver())
+        warning.assert_called_once()
+        exception.assert_called_once()
+        listener.stop.assert_called_once()
+
+        with patch.object(
+            webui.receiver, "Receiver", side_effect=RuntimeError("constructor failed")
+        ), patch.object(webui.logger, "warning") as warning:
+            self.assertIsNone(webui.start_receiver())
+        warning.assert_called_once()
+
+    def test_receiver_start_stop_and_background_services_are_idempotent(self):
+        previous_listener = webui.receiver_listener
+        previous_started = webui.services_started
+        self.addCleanup(setattr, webui, "receiver_listener", previous_listener)
+        self.addCleanup(setattr, webui, "services_started", previous_started)
+        listener = Mock()
+        webui.receiver_listener = None
+        with patch.object(webui.receiver, "Receiver", return_value=listener):
+            self.assertIs(webui.start_receiver(), listener)
+            self.assertIs(webui.start_receiver(), listener)
+        listener.start.assert_called_once()
+        webui.stop_receiver()
+        listener.stop.assert_called_once()
+        self.assertIsNone(webui.receiver_listener)
+        webui.stop_receiver()
+
+        webui.services_started = False
+        with patch.object(webui.threading, "Thread") as thread, \
+                patch.object(webui, "start_receiver") as start_receiver, \
+                patch.object(webui.atexit, "register") as register:
+            webui.start_background_services()
+            webui.start_background_services()
+        thread.assert_called_once_with(
+            target=webui.scheduler, name="nexa-scheduler", daemon=True
+        )
+        thread.return_value.start.assert_called_once()
+        start_receiver.assert_called_once()
+        register.assert_called_once_with(webui.stop_receiver)
+
+    def test_scheduler_wrapper_and_remote_log_route(self):
+        expected = object()
+        with patch.object(webui.scheduler_module, "scheduler", return_value=expected) as run:
+            self.assertIs(webui.scheduler(), expected)
+        run.assert_called_once_with(
+            webui.timers, webui.apply, webui.save_timers, webui.timer_lock,
+            webui.last_fired,
+        )
+
+        commands = deque([{"unit": 0, "on": True}])
+        with patch.object(webui, "receiver_log", commands):
+            self.assertEqual(self.client.get("/api/remote/log").json, list(commands))
+
     def test_login_accepts_valid_credentials(self):
         with self.client.session_transaction() as session:
             session.clear()
@@ -160,6 +281,203 @@ class WebUiTestCase(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response.location, expected_location)
+
+    def test_login_falls_back_for_malformed_next_url_and_redirects_signed_in_user(self):
+        with self.client.session_transaction() as session:
+            session.clear()
+        response = self.client.post("/login", data={
+            "username": "admin", "password": "test-password", "next": "//[",
+        })
+        self.assertEqual(response.location, "/")
+        self.assertEqual(self.client.get("/login").location, "/")
+
+    def test_webui_entrypoint_and_required_secret_key(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            with patch("threading.Thread.start"), \
+                    patch("nexa_pi_controller.receiver.Receiver"), \
+                    patch("atexit.register"), \
+                    patch("flask.Flask.run") as run:
+                runpy.run_module("nexa_pi_controller.webui", run_name="__main__")
+        run.assert_called_once_with(host=webui.HOST, port=webui.PORT)
+
+        with patch.object(webui.config, "SECRET_KEY", None):
+            with self.assertRaisesRegex(RuntimeError, "SECRET_KEY must be configured"):
+                importlib.reload(webui)
+        importlib.reload(webui)
+
+    def test_mock_remote_command_endpoint(self):
+        previous_client = self.client
+        try:
+            with patch.object(webui.config, "GPIO_MODE", "mock"), \
+                    patch.object(webui.config, "USERS_FILE", webui.USERS_FILE):
+                importlib.reload(webui)
+                self.client = webui.app.test_client()
+                self.client.application.config["WTF_CSRF_ENABLED"] = False
+                with self.client.session_transaction() as session:
+                    session["user_id"] = self.admin["id"]
+                    session["session_version"] = self.admin["session_version"]
+
+                self.assertEqual(
+                    self.client.post("/api/debug/remote", json={}).status_code,
+                    400,
+                )
+                self.assertEqual(
+                    self.client.post("/api/debug/remote", json={
+                        "transmitter": 123, "group": False, "on": True, "unit": 0,
+                    }).status_code,
+                    503,
+                )
+                listener = Mock()
+                webui.receiver_listener = listener
+                response = self.client.post("/api/debug/remote", json={
+                    "transmitter": 123, "group": False, "on": True, "unit": 0,
+                })
+                self.assertEqual(response.status_code, 200)
+                listener.simulate.assert_called_once_with(123, False, True, 0)
+        finally:
+            importlib.reload(webui)
+            self.client = previous_client
+
+    def test_timer_validation_and_missing_schedule_routes(self):
+        self.assertEqual(webui.device_name(99), "Unit 99")
+        self.assertEqual(self.client.post("/api/countdowns", json={
+            "units": [0], "action": "toggle", "minutes": 5,
+        }).status_code, 400)
+        self.assertEqual(self.client.post("/api/schedules", json={
+            "units": [0], "action": "toggle", "time": "08:00", "days": [0],
+        }).status_code, 400)
+        self.assertEqual(
+            self.client.post("/api/schedules/missing/toggle").status_code, 404
+        )
+        self.assertEqual(self.client.patch("/api/schedules/missing", json={
+            "units": [0], "action": "on", "time": "08:00", "days": [],
+        }).status_code, 400)
+
+    def test_password_change_rejects_wrong_current_password_short_and_mismatched_values(self):
+        cases = (
+            ({"current_password": "wrong", "new_password": "new-password",
+              "confirm_password": "new-password"}, "Current password is incorrect"),
+            ({"current_password": "test-password", "new_password": "short",
+              "confirm_password": "short"}, "Password must be at least 6 characters"),
+            ({"current_password": "test-password", "new_password": "new-password",
+              "confirm_password": "different"}, "Passwords do not match"),
+        )
+        for data, message in cases:
+            with self.subTest(message=message):
+                response = self.client.post("/account/password", data=data)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(message, response.get_data(as_text=True))
+
+    def test_account_mutations_handle_missing_accounts(self):
+        with patch.object(
+            webui.user_store, "complete_welcome",
+            side_effect=webui.user_store.UserNotFoundError(),
+        ):
+            self.assertEqual(
+                self.client.post("/account/welcome/complete").status_code, 404
+            )
+
+        with patch.object(
+            webui.user_store, "set_username",
+            side_effect=webui.user_store.UserNotFoundError(),
+        ):
+            response = self.client.post("/account/username", data={
+                "username": "new-name", "current_password": "test-password",
+            })
+        self.assertEqual(response.status_code, 404)
+
+    def test_admin_account_actions_cover_validation_and_store_errors(self):
+        operator = webui.user_store.create_user(
+            webui.USERS_FILE, "operator", "operator-password", "operator",
+            must_change_password=False,
+        )
+        operator_id = operator["id"]
+
+        invalid_creation = self.client.post("/admin/users", data={
+            "username": "another-user", "role": "owner",
+            "temporary_password": "temporary-passphrase",
+        })
+        self.assertIn("create=1", invalid_creation.location)
+        with patch.object(
+            webui.user_store, "create_user",
+            side_effect=webui.user_store.DuplicateUsernameError(),
+        ):
+            duplicate_creation = self.client.post("/admin/users", data={
+                "username": "operator", "role": "operator",
+                "temporary_password": "temporary-passphrase",
+            })
+        self.assertIn("create=1", duplicate_creation.location)
+
+        self.assertEqual(self.client.post(
+            f"/admin/users/{operator_id}/role", data={"role": "invalid"},
+        ).status_code, 302)
+        self.assertEqual(self.client.post(
+            f"/admin/users/{self.admin['id']}/role", data={"role": "operator"},
+        ).status_code, 302)
+        self.assertEqual(self.client.post(
+            f"/admin/users/{operator_id}/role", data={"role": "admin"},
+        ).status_code, 302)
+        with patch.object(
+            webui.user_store, "update_user",
+            side_effect=webui.user_store.LastAdminError("last admin"),
+        ):
+            self.assertEqual(self.client.post(
+                f"/admin/users/{operator_id}/role", data={"role": "operator"},
+            ).status_code, 302)
+        with patch.object(
+            webui.user_store, "update_user",
+            side_effect=webui.user_store.UserNotFoundError(),
+        ):
+            self.assertEqual(self.client.post(
+                "/admin/users/9999/role", data={"role": "operator"},
+            ).status_code, 404)
+
+        self.assertEqual(self.client.post(
+            f"/admin/users/{operator_id}/active", data={"active": "invalid"},
+        ).status_code, 302)
+        self.assertEqual(self.client.post(
+            f"/admin/users/{self.admin['id']}/active", data={"active": "false"},
+        ).status_code, 302)
+        for active in ("false", "true"):
+            self.assertEqual(self.client.post(
+                f"/admin/users/{operator_id}/active", data={"active": active},
+            ).status_code, 302)
+        with patch.object(
+            webui.user_store, "update_user",
+            side_effect=webui.user_store.LastAdminError("last admin"),
+        ):
+            self.assertEqual(self.client.post(
+                f"/admin/users/{operator_id}/active", data={"active": "false"},
+            ).status_code, 302)
+        with patch.object(
+            webui.user_store, "update_user",
+            side_effect=webui.user_store.UserNotFoundError(),
+        ):
+            self.assertEqual(self.client.post(
+                "/admin/users/9999/active", data={"active": "true"},
+            ).status_code, 404)
+
+        self.assertEqual(self.client.post(
+            f"/admin/users/{self.admin['id']}/reset-password",
+            data={"temporary_password": "temporary-passphrase"},
+        ).status_code, 302)
+        self.assertEqual(self.client.post(
+            f"/admin/users/{operator_id}/reset-password",
+            data={"temporary_password": "short"},
+        ).status_code, 302)
+        self.assertEqual(self.client.post(
+            f"/admin/users/{operator_id}/reset-password",
+            data={"temporary_password": "temporary-passphrase"},
+        ).status_code, 302)
+        with patch.object(
+            webui.user_store, "set_password",
+            side_effect=webui.user_store.UserNotFoundError(),
+        ):
+            self.assertEqual(self.client.post(
+                "/admin/users/9999/reset-password",
+                data={"temporary_password": "temporary-passphrase"},
+            ).status_code, 404)
 
     def test_temporary_password_requires_change_before_app_access(self):
         operator = webui.user_store.create_user(
@@ -746,6 +1064,56 @@ class WebUiTestCase(unittest.TestCase):
         response = self.client.put("/api/devices/order", json={"order": [0, 0]})
         self.assertEqual(response.status_code, 400)
 
+    def test_device_order_rejects_invalid_shapes_and_unit_sets(self):
+        webui.configured_devices.append({"unit": 1, "name": "Second"})
+        for order in (None, "0,1", [0, "1"], [0, 0], [0, 2]):
+            with self.subTest(order=order):
+                response = self.client.put(
+                    "/api/devices/order", json={"order": order}
+                )
+                self.assertEqual(response.status_code, 400)
+
+    def test_device_mutations_reject_invalid_or_missing_devices(self):
+        self.assertEqual(
+            self.client.patch("/api/devices/9", json={"name": "Unknown"}).status_code,
+            404,
+        )
+        for body in (
+            {"name": " "},
+            {"name": "Valid", "unit": -1},
+            {"name": "Valid", "unit": 16},
+        ):
+            with self.subTest(body=body):
+                response = self.client.patch("/api/devices/0", json=body)
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.client.delete("/api/devices/9").status_code, 404)
+
+    def test_switch_and_pair_routes_report_operation_failures(self):
+        with patch.object(webui, "apply", side_effect=RuntimeError("radio failed")):
+            response = self.client.post("/api/0/on")
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json, {"error": "radio failed"})
+
+        webui.configured_devices = [
+            {"unit": unit, "name": f"Outlet {unit}"} for unit in range(16)
+        ]
+        self.assertEqual(
+            self.client.post("/api/pair", json={"name": "Extra"}).status_code,
+            409,
+        )
+
+        webui.configured_devices = [{"unit": 0, "name": "Test outlet"}]
+        self.assertEqual(
+            self.client.post(
+                "/api/pair", json={"name": "Extra", "unit": 16}
+            ).status_code,
+            400,
+        )
+        with patch.object(webui, "transmit", side_effect=RuntimeError("pair failed")):
+            response = self.client.post("/api/pair", json={"name": "Extra"})
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json, {"error": "pair failed"})
+
     def test_device_can_be_renamed_and_reassigned(self):
         webui.state[0] = True
         webui.timers["schedules"].append({
@@ -956,6 +1324,44 @@ class WebUiTestCase(unittest.TestCase):
             self.assertEqual(webui.configured_rooms[0]["units"], [0])
         finally:
             webui.configured_rooms = old
+
+    def test_room_and_map_routes_reject_invalid_shapes_and_report_switch_errors(self):
+        for rooms in (None, [None]):
+            response = self.client.put("/api/rooms", json=rooms)
+            self.assertEqual(response.status_code, 400)
+        valid_room = {
+            "id": "room", "name": "Room", "x": 0, "y": 0, "w": 10, "h": 10,
+            "units": [],
+        }
+        for room in (
+            {**valid_room, "x": True},
+            {**valid_room, "units": ["0"]},
+        ):
+            response = self.client.put("/api/rooms", json=[room])
+            self.assertEqual(response.status_code, 400)
+
+        for invalid_map in (
+            [],
+            {"floors": [None], "rooms": []},
+            {"floors": [{"id": "ground", "name": " "}], "rooms": []},
+        ):
+            response = self.client.put("/api/map", json=invalid_map)
+            self.assertEqual(response.status_code, 400)
+
+        old_rooms = webui.configured_rooms
+        webui.configured_rooms = [{"id": "room", "units": [0]}]
+        try:
+            self.assertEqual(
+                self.client.post("/api/rooms/room/toggle").status_code, 400
+            )
+            with patch.object(
+                webui, "apply", side_effect=RuntimeError("room failed")
+            ):
+                response = self.client.post("/api/rooms/room/on")
+            self.assertEqual(response.status_code, 500)
+            self.assertEqual(response.json, {"error": "room failed"})
+        finally:
+            webui.configured_rooms = old_rooms
 
     def test_map_api_saves_multiple_floors_and_rejects_invalid_floor_references(self):
         old_floors = webui.configured_floors
