@@ -142,7 +142,7 @@ gpiodetect
 python3 -m nexa_pi_controller
 ```
 
-The app runs on `http://127.0.0.1:8080` by default. To access it from another device on the network, set `HOST=0.0.0.0` in `.env`, then open `http://<pi-ip>:8080` (or `http://raspberrypi.local:8080`). Set `GPIO_CHIP` in `.env` if `gpiodetect` shows a different number than 15.
+The app runs on `http://127.0.0.1:8080` by default. For access from other devices, put it behind a TLS-terminating reverse proxy and keep the app listener on loopback. Do not send login credentials or API keys over plain HTTP on an untrusted network. Set `GPIO_CHIP` in `.env` if `gpiodetect` shows a different number than 15.
 
 ## Development with example data
 
@@ -195,7 +195,7 @@ Create a `.env` file in the project directory for required secrets and local ove
 | Variable | Default | Description |
 |---|---|---|
 | `PORT` | `8080` | Port the web UI listens on |
-| `HOST` | `127.0.0.1` | Network interface to bind to. Use `0.0.0.0` only when the app must be reachable from other devices |
+| `HOST` | `127.0.0.1` | Network interface to bind to. Keep loopback when using a same-host TLS reverse proxy; use `0.0.0.0` only on a trusted isolated network |
 | `DATA_DIR` | project `data/` folder (`/data` in Docker) | Where controller state, map data, and the `nexa_users.sqlite3` account database are stored |
 | `GPIO_MODE` | `hardware` | Set to `mock` on a development computer without GPIO hardware. Pairing and switching are simulated |
 | `LG_WD` | private temporary directory | Optional lgpio working directory. If set, it must exist, be writable, and be protected from other users; lgpio changes the process working directory to this location |
@@ -246,14 +246,14 @@ Set `API_KEY` in `.env` to a long, random secret. Generate one with:
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Services can then call the same API endpoints using an HTTP Bearer token, for example:
+Services can then call the same API endpoints using an HTTPS Bearer token, for example:
 
 ```sh
-curl -X POST http://raspberrypi:8080/api/0/on \
+curl -X POST https://raspberrypi.example.com/api/0/on \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-The initial API key grants the same access as a logged-in user, including switching outlets and managing configuration and timers. Keep it secret, and only expose the app over a trusted network or HTTPS. API permissions and separately managed keys can be added later.
+Replace `raspberrypi.example.com` with the hostname configured in your TLS reverse proxy. The initial API key grants the same access as a logged-in user, including switching outlets and managing configuration and timers. Keep it secret and use HTTPS when sending it. API permissions and separately managed keys can be added later.
 
 Hardware settings can be overridden with environment variables:
 
@@ -348,7 +348,7 @@ The repository includes a `Dockerfile` and a `docker-compose.yml`.
 docker compose up --build
 ```
 
-The app is then available on `http://<pi-ip>:8080` (host port 8080 maps to port 8080 in the container).
+The container's port 8080 is published only on host loopback (`http://127.0.0.1:8080`) for a same-host TLS reverse proxy. Do not expose this plain-HTTP port directly to untrusted networks.
 
 **Requirements at runtime:** the container must run on the same Pi the transmitter is wired to, and `/dev/gpiochip15` must exist on the host.
 

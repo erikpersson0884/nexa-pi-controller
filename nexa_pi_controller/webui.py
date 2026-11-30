@@ -14,6 +14,7 @@ import uuid
 from collections import deque
 from datetime import datetime, timedelta
 from functools import wraps
+from urllib.parse import urlsplit
 
 from flask import Flask, abort, flash, g, jsonify, render_template, request, send_from_directory
 from flask import redirect, session, url_for
@@ -351,7 +352,22 @@ def login_submit():
     if user["must_change_password"]:
         return redirect(url_for("change_password"))
     next_url = request.form.get("next", "")
-    destination = next_url if next_url.startswith("/") and not next_url.startswith("//") else url_for("index")
+    try:
+        parsed_next = urlsplit(next_url)
+    except ValueError:
+        parsed_next = None
+    destination = (
+        next_url
+        if (
+            parsed_next is not None
+            and parsed_next.path.startswith("/")
+            and not parsed_next.path.startswith("//")
+            and not parsed_next.scheme
+            and not parsed_next.netloc
+            and "\\" not in next_url
+        )
+        else url_for("index")
+    )
     return redirect(destination)
 
 

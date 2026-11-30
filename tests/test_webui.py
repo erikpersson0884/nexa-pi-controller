@@ -139,6 +139,28 @@ class WebUiTestCase(unittest.TestCase):
             self.assertEqual(session["user_id"], self.admin["id"])
             self.assertIn("session_version", session)
 
+    def test_login_redirect_accepts_only_same_origin_paths(self):
+        cases = (
+            ("/account", "/account"),
+            ("/\\attacker.example", "/"),
+            ("//attacker.example", "/"),
+            ("https://attacker.example", "/"),
+        )
+        for next_url, expected_location in cases:
+            with self.subTest(next_url=next_url):
+                with self.client.session_transaction() as session:
+                    session.clear()
+                response = self.client.post(
+                    "/login",
+                    data={
+                        "username": "admin",
+                        "password": "test-password",
+                        "next": next_url,
+                    },
+                )
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.location, expected_location)
+
     def test_temporary_password_requires_change_before_app_access(self):
         operator = webui.user_store.create_user(
             webui.USERS_FILE, "operator", "temporary-passphrase", "operator"
