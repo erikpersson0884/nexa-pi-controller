@@ -21,6 +21,8 @@
     if (typeof value !== 'string') return fallback;
     const hex = value.trim().match(/^#[\da-f]{6}$/i);
     if (hex) return hex[0].toLowerCase();
+    const shortHex = value.trim().match(/^#([\da-f]{3})$/i);
+    if (shortHex) return `#${[...shortHex[1]].map(channel => channel + channel).join('').toLowerCase()}`;
     const rgb = value.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
     if (!rgb) return fallback;
     return `#${rgb.slice(1, 4).map(channel =>

@@ -71,6 +71,7 @@ Built with Python, Flask, Docker, and Raspberry Pi.
 - Countdown timers ("turn off in 30 minutes")
 - Weekly schedules (time + days), which can be disabled or deleted
 - Add Timers to the footer through Settings → Appearance → Footer views for quick access
+- Drag footer views to reorder them in Settings → Appearance → Footer views; Settings is always shown
 - Timers, outlets and last-known states are saved to disk and survive restarts
 - Runs directly with Python or as a Docker container
 - Docker runs with Gunicorn as the production WSGI server

@@ -36,9 +36,12 @@ const LONG_PRESS_MS = 500;
 const ALL_OFF_DOUBLE_PRESS_MS = 400;
 const APPEARANCE_STORAGE_KEY = 'nexa-appearance';
 const FOOTER_VIEW_STORAGE_KEY = 'nexa-footer-views';
+const FOOTER_ORDER_STORAGE_KEY = 'nexa-footer-order';
 const LAYOUT_VIEWS = ['list', 'grid', 'map'];
 const FOOTER_VIEWS = [...LAYOUT_VIEWS, 'timers', 'tools'];
+const FOOTER_ORDER_VIEWS = [...FOOTER_VIEWS, 'settings'];
 let footerViews = readFooterViews();
+let footerOrder = readFooterOrder();
 function readView() {
   try {
     const view = localStorage.getItem('nexa-view');
@@ -54,6 +57,120 @@ function readFooterViews() {
   } catch (_) { return [...LAYOUT_VIEWS]; }
 }
 
+function readFooterOrder() {
+  try {
+    const stored = localStorage.getItem(FOOTER_ORDER_STORAGE_KEY);
+    if (stored === null) return [...FOOTER_ORDER_VIEWS];
+    const savedOrder = JSON.parse(stored);
+    if (!Array.isArray(savedOrder)) throw new Error('Footer order is not an array');
+    const order = savedOrder.filter((view, index) =>
+      FOOTER_ORDER_VIEWS.includes(view) && savedOrder.indexOf(view) === index);
+    return [...order, ...FOOTER_ORDER_VIEWS.filter(view => !order.includes(view))];
+  } catch (error) {
+    console.error('Could not read footer order:', error);
+    return [...FOOTER_ORDER_VIEWS];
+  }
+}
+
+function syncFooterOrder() {
+  const options = document.getElementById('footer-view-options');
+  const footer = document.getElementById('view-bar');
+  const settings = document.getElementById('open-settings');
+  footerOrder.forEach(view => {
+    const option = options.querySelector(`[data-footer-option="${view}"]`);
+    options.append(option);
+    footer.append(view === 'settings' ? settings : footer.querySelector(`[data-footer-view="${view}"]`));
+  });
+  renderFooterPreview();
+}
+
+function renderFooterPreview() {
+  const preview = document.getElementById('footer-preview');
+  const items = {
+    list: ['List', 'view_list'], grid: ['Grid', 'grid_view'], map: ['Map', 'map'],
+    timers: ['Timers', 'schedule'], tools: ['Tools', 'build'], settings: ['Settings', 'settings'],
+  };
+  preview.replaceChildren();
+  footerOrder.filter(view => view === 'settings' || footerViews.includes(view)).forEach(view => {
+    const item = el('div', `footer-preview-item${view === viewMode ? ' active' : ''}`);
+    item.dataset.previewView = view;
+    item.append(materialIcon(items[view][1], 20), el('span', '', items[view][0]));
+    preview.append(item);
+  });
+}
+
+function moveFooterView(view, target) {
+  const index = footerOrder.indexOf(view);
+  if (index < 0 || target < 0 || target >= footerOrder.length || index === target) return;
+  footerOrder.splice(index, 1);
+  footerOrder.splice(target, 0, view);
+  syncFooterOrder();
+  const option = document.querySelector(`[data-footer-option="${view}"]`);
+  option.querySelector('.footer-order-handle').focus();
+  document.getElementById('footer-order-announcement').textContent =
+    `Footer order updated (${target + 1}/${footerOrder.length})`;
+  try {
+    localStorage.setItem(FOOTER_ORDER_STORAGE_KEY, JSON.stringify(footerOrder));
+  } catch (error) {
+    console.error('Could not save footer order:', error);
+    showToast('Could not save your preference on this browser.');
+  }
+}
+
+function setupFooterDrag(view, handle) {
+  let drag = null;
+  const option = handle.closest('.footer-view-option');
+  const clearDrag = () => {
+    option.classList.remove('dragging');
+    document.querySelectorAll('.footer-view-option.drag-target, .footer-view-option.drag-target-after')
+      .forEach(row => row.classList.remove('drag-target', 'drag-target-after'));
+  };
+  const updateTarget = clientY => {
+    const rows = [...document.querySelectorAll('#footer-view-options .footer-view-option')]
+      .filter(row => row !== option);
+    drag.target = rows.filter(row => {
+      const rect = row.getBoundingClientRect();
+      return clientY > rect.top + rect.height / 2;
+    }).length;
+    clearDrag();
+    option.classList.add('dragging');
+    const marker = rows[drag.target] || rows[rows.length - 1];
+    if (marker) marker.classList.add(drag.target === rows.length ? 'drag-target-after' : 'drag-target');
+  };
+  handle.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    drag = {pointerId: event.pointerId, target: footerOrder.indexOf(view)};
+    handle.setPointerCapture(event.pointerId);
+    option.classList.add('dragging');
+  });
+  handle.addEventListener('pointermove', event => {
+    if (drag && event.pointerId === drag.pointerId) updateTarget(event.clientY);
+  });
+  handle.addEventListener('pointerup', event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    updateTarget(event.clientY);
+    const target = drag.target;
+    drag = null;
+    clearDrag();
+    moveFooterView(view, target);
+  });
+  handle.addEventListener('pointercancel', event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag = null;
+    clearDrag();
+  });
+  handle.addEventListener('lostpointercapture', () => {
+    if (!drag) return;
+    drag = null;
+    clearDrag();
+  });
+  handle.onkeydown = event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    moveFooterView(view, footerOrder.indexOf(view) + (event.key === 'ArrowUp' ? -1 : 1));
+  };
+}
+
 function setView(view, leaveUtilityPage = true) {
   viewMode = ['grid', 'map'].includes(view) ? view : 'list';
   if (leaveUtilityPage && (settingsPage || appearancePage || timersPage || toolsPage)) showUtilityPage(null);
@@ -66,6 +183,7 @@ function setView(view, leaveUtilityPage = true) {
 function updateFooterViews() {
   footerViews = FOOTER_VIEWS.filter(view =>
     document.getElementById(`footer-view-${view}`).checked);
+  renderFooterPreview();
   try {
     localStorage.setItem(FOOTER_VIEW_STORAGE_KEY, JSON.stringify(footerViews));
   } catch (error) {
@@ -124,18 +242,49 @@ function syncAppearanceControls() {
     select.insertBefore(option, customOption);
   });
   select.value = appearance.theme;
+  const cards = document.getElementById('appearance-theme-cards');
+  const options = [...select.options];
+  const values = new Set(options.map(option => option.value));
+  cards.querySelectorAll('[data-theme]').forEach(card => {
+    if (!values.has(card.dataset.theme)) card.remove();
+  });
+  options.forEach((option, index) => {
+    let card = [...cards.children].find(item => item.dataset.theme === option.value);
+    if (!card) {
+      card = el('button', 'theme-card');
+      card.type = 'button';
+      card.dataset.theme = option.value;
+      const preview = el('span', 'theme-card-preview');
+      preview.setAttribute('aria-hidden', 'true');
+      preview.append(el('span', 'theme-card-bar'), el('span', 'theme-card-surface'));
+      preview.lastChild.append(el('span', 'theme-card-line'), el('span', 'theme-card-accent'));
+      const name = el('span', option.dataset.savedTheme ? 'theme-card-name theme-user-name' : 'theme-card-name', option.textContent);
+      card.append(preview, name);
+      card.onclick = () => chooseAppearanceTheme(option.value);
+    }
+    if (cards.children[index] !== card) cards.insertBefore(card, cards.children[index] || null);
+    const palette = option.value === 'system' ? systemAppearancePalette : paletteForTheme(option.value);
+    card.style.setProperty('--preview-bg', palette.background);
+    card.style.setProperty('--preview-card', palette.cards);
+    card.style.setProperty('--preview-text', palette.text);
+    card.style.setProperty('--preview-accent', palette.accent);
+    card.setAttribute('aria-pressed', String(option.value === appearance.theme));
+  });
   document.getElementById('custom-palette').hidden = appearance.theme !== 'custom';
   document.getElementById('save-custom-theme-panel').hidden = appearance.theme !== 'custom';
   document.getElementById('appearance-reset').hidden =
     appearance.theme !== 'custom' && !appearance.theme.startsWith('saved:');
+  document.getElementById('custom-colors-panel').hidden = document.getElementById('appearance-reset').hidden;
   const palette = paletteForTheme(appearance.theme);
-  document.getElementById('appearance-background').value = palette.background;
-  document.getElementById('appearance-cards').value = palette.cards;
-  document.getElementById('appearance-text').value = palette.text;
-  document.getElementById('appearance-accent').value = palette.accent;
+  ['background', 'cards', 'text', 'accent'].forEach(key => {
+    document.getElementById(`appearance-${key}`).value = palette[key];
+    document.getElementById(`appearance-${key}-value`).textContent = palette[key].toUpperCase();
+  });
 }
 
+let systemAppearancePalette;
 function initializeAppearance() {
+  systemAppearancePalette = readSystemPalette();
   appearance = window.NexaAppearance.load();
   applyAppearance();
   syncAppearanceControls();
@@ -835,6 +984,11 @@ function renderDevices() {
   document.getElementById('settings-page').hidden = !settingsPage;
   document.getElementById('language-toggle').hidden = !settingsPage;
   document.getElementById('appearance-page').hidden = !appearancePage;
+  document.getElementById('appearance-settings-back').hidden = !appearancePage;
+  document.body.classList.toggle('view-appearance', appearancePage);
+  document.querySelectorAll('#footer-preview [data-preview-view]').forEach(item => {
+    item.classList.toggle('active', item.dataset.previewView === viewMode);
+  });
   document.getElementById('timers-page').hidden = !timersPage;
   document.getElementById('tools-page').hidden = !toolsPage;
   document.getElementById('open-settings').setAttribute('aria-pressed',
@@ -850,13 +1004,11 @@ function renderDevices() {
   document.getElementById('summary').textContent = reorderMode
     ? 'Drag the handle or use the arrows'
     : settingsPage ? 'Manage Nexa Control'
-      : appearancePage ? 'Customize page colors' : toolsPage ? 'View received commands'
+      : appearancePage ? 'Customize how Nexa Control looks' : toolsPage ? 'View received commands'
         : `${devices.length} outlet${devices.length === 1 ? '' : 's'} · ${onCount} on`;
   document.getElementById('all-off').hidden = reorderMode || utilityPage;
   document.getElementById('reorder-done').hidden = !reorderMode;
   document.getElementById('view-bar').hidden = reorderMode;
-  const viewSwitch = document.getElementById('view-switch');
-  viewSwitch.style.flex = String(footerViews.filter(view => LAYOUT_VIEWS.includes(view)).length);
   document.getElementById('open-timers').hidden = !footerViews.includes('timers');
   document.getElementById('open-tools').hidden = !footerViews.includes('tools');
   document.querySelectorAll('[data-view]').forEach(button => {
@@ -1555,7 +1707,11 @@ FOOTER_VIEWS.forEach(view => {
   const checkbox = document.getElementById(`footer-view-${view}`);
   checkbox.checked = footerViews.includes(view);
   checkbox.onchange = updateFooterViews;
+  const option = document.querySelector(`[data-footer-option="${view}"]`);
+  setupFooterDrag(view, option.querySelector('.footer-order-handle'));
 });
+setupFooterDrag('settings', document.querySelector('[data-footer-option="settings"] .footer-order-handle'));
+syncFooterOrder();
 ['appearance-background', 'appearance-cards', 'appearance-text', 'appearance-accent']
   .forEach(id => {
     document.getElementById(id).oninput = updateCustomAppearance;

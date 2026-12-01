@@ -3,8 +3,34 @@
     'Personalization': 'Anpassning',
     'Appearance': 'Utseende',
     'Customize page colors': 'Anpassa sidans färger',
+    'Customize how Nexa Control looks': 'Anpassa hur Nexa Control ser ut',
+    'Changes apply immediately and are saved on this device. Themes saved from Custom appear here.': 'Ändringarna tillämpas direkt och sparas på den här enheten. Teman som sparas från Anpassat visas här.',
+    'Custom colors': 'Anpassade färger',
+    'Preview': 'Förhandsvisning',
+    'Living room': 'Vardagsrum',
+    'Always shown': 'Alltid synlig',
+    'Drag to reorder; use arrow keys': 'Dra för att ändra ordning; använd piltangenterna',
+    'Reorder List': 'Ändra ordning för Lista',
+    'Reorder Grid': 'Ändra ordning för Rutnät',
+    'Reorder Map': 'Ändra ordning för Karta',
+    'Reorder Timers': 'Ändra ordning för Timers',
+    'Reorder Tools': 'Ändra ordning för Verktyg',
+    'Reorder Settings': 'Ändra ordning för Inställningar',
     'Footer views': 'Vyer i sidfoten',
     'Choose which views appear in the footer.': 'Välj vilka vyer som visas i sidfoten.',
+    'Choose and reorder the views in the footer.': 'Välj och ändra ordningen på vyerna i sidfoten.',
+    'Choose footer views and drag the handles to reorder. Use arrow keys on a focused handle.': 'Välj vyer i sidfoten och dra i handtagen för att ändra ordning. Använd piltangenterna när ett handtag är markerat.',
+    'Footer order updated': 'Sidfotens ordning har ändrats',
+    'Move List up': 'Flytta Lista uppåt',
+    'Move List down': 'Flytta Lista nedåt',
+    'Move Grid up': 'Flytta Rutnät uppåt',
+    'Move Grid down': 'Flytta Rutnät nedåt',
+    'Move Map up': 'Flytta Karta uppåt',
+    'Move Map down': 'Flytta Karta nedåt',
+    'Move Timers up': 'Flytta Timers uppåt',
+    'Move Timers down': 'Flytta Timers nedåt',
+    'Move Tools up': 'Flytta Verktyg uppåt',
+    'Move Tools down': 'Flytta Verktyg nedåt',
     'Tools': 'Verktyg',
     'Receiver': 'Mottagare',
     'View received commands': 'Visa mottagna kommandon',
@@ -222,7 +248,7 @@
   );
   const userTextClasses = [
     'outlet-name', 'tile-name', 'room-name', 'room-outlet-name',
-    'chip-label', 'settings-account-name', 'user-account-name',
+    'chip-label', 'settings-account-name', 'user-account-name', 'theme-user-name',
   ];
   const originalText = new WeakMap();
   const originalAttributes = new WeakMap();
@@ -244,6 +270,8 @@
       : translations[trimmed];
     if (dictionaryValue) return `${leading}${dictionaryValue}${trailing}`;
     if (language === 'en') return value;
+    let orderMatch = value.match(/^Footer order updated \((\d+)\/(\d+)\)$/);
+    if (orderMatch) return `Sidfotens ordning har ändrats (${orderMatch[1]}/${orderMatch[2]})`;
     if (/^\s*\d+ valda(?:\s*)$/.test(value)
       || /^\s*\d+ uttag · \d+ på(?:\s*)$/.test(value)
       || /^\s*\d+ uttag(?:\s*)$/.test(value)

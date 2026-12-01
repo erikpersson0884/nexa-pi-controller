@@ -20,7 +20,7 @@ const template = fs.readFileSync(path.join(root, 'nexa_pi_controller/templates/i
 async function setup(t, {
   devices = [], timers = {schedules: [], countdowns: []}, fail, view, language, rooms = [],
   floors = [{id: 'ground-floor', name: 'Ground floor'}], welcomePending = false, appearance,
-  footerViews, hash = '',
+  footerViews, footerOrder, hash = '',
 } = {}) {
   devices = devices.map(device => ({...device}));
   const dom = new JSDOM(template.replace(
@@ -33,6 +33,7 @@ async function setup(t, {
       if (language) window.localStorage.setItem('nexa-language', language);
       if (appearance) window.localStorage.setItem('nexa-appearance', JSON.stringify(appearance));
       if (footerViews) window.localStorage.setItem('nexa-footer-views', JSON.stringify(footerViews));
+      if (footerOrder) window.localStorage.setItem('nexa-footer-order', JSON.stringify(footerOrder));
     },
   });
   const {window} = dom;
@@ -574,7 +575,7 @@ test('settings navigation uses Material Symbols icons', async t => {
   assert.equal(document.querySelector('#open-settings .material-symbols-outlined').textContent, 'settings');
   assert.equal(document.querySelector('#open-tools .material-symbols-outlined').textContent, 'build');
   assert.equal(document.querySelector('#tools-receiver-icon .material-symbols-outlined').textContent, 'sensors');
-  assert.deepEqual([...document.querySelectorAll('#view-switch .material-symbols-outlined')]
+  assert.deepEqual([...document.querySelectorAll('.view-button .material-symbols-outlined')]
     .map(icon => icon.textContent), ['view_list', 'grid_view', 'map']);
   assert.equal(document.querySelector('.settings-back-link .material-symbols-outlined').textContent, 'arrow_back');
 });
@@ -590,28 +591,28 @@ test('appearance settings apply and save preset and custom palettes', async t =>
   assert.equal(reset.hidden, true);
 
   const theme = document.getElementById('appearance-theme');
-  theme.value = 'sage';
-  theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
+  const card = value => document.querySelector(`[data-theme="${value}"]`);
+  assert.equal(card('system').getAttribute('aria-pressed'), 'true');
+  card('sage').click();
+  assert.equal(card('sage').getAttribute('aria-pressed'), 'true');
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '#fbf8e8');
   assert.match(document.body.style.backgroundImage, /linear-gradient/);
   assert.equal(reset.hidden, true);
 
-  theme.value = 'ocean';
-  theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
+  card('ocean').click();
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '#10212d');
   assert.equal(document.body.style.backgroundImage, '');
 
-  theme.value = 'custom';
-  theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
+  card('custom').click();
   assert.equal(reset.hidden, false);
   const saveThemePanel = document.getElementById('save-custom-theme-panel');
   assert.equal(saveThemePanel.hidden, false);
-  assert.equal(saveThemePanel.parentElement.id, 'appearance-page');
-  assert.notEqual(saveThemePanel.parentElement, document.getElementById('custom-palette'));
+  assert.equal(saveThemePanel.parentElement.id, 'custom-palette');
   const background = document.getElementById('appearance-background');
   background.value = '#123456';
   background.dispatchEvent(new document.defaultView.Event('input', {bubbles: true}));
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '#123456');
+  assert.equal(document.getElementById('appearance-background-value').textContent, '#123456');
   const accent = document.getElementById('appearance-accent');
   accent.value = '#ffaa00';
   accent.dispatchEvent(new document.defaultView.Event('input', {bubbles: true}));
@@ -630,10 +631,10 @@ test('appearance settings apply and save preset and custom palettes', async t =>
   assert.equal(savedThemes.length, 1);
   assert.equal(savedThemes[0].palette.background, '#123456');
 
-  theme.value = savedThemeOption.value;
-  theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
+  card(savedThemeOption.value).click();
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '#123456');
   assert.equal(reset.hidden, false);
+  assert.equal(card(savedThemeOption.value).getAttribute('aria-pressed'), 'true');
 
   reset.click();
   assert.equal(theme.value, 'system');
@@ -725,6 +726,17 @@ test('shared theme loader applies the saved theme without the dashboard script',
   assert.equal(dom.window.document.documentElement.style.getPropertyValue('--primary'), '#0284c7');
 });
 
+test('system palette resolves short CSS hex colors for theme previews and custom colors', t => {
+  const dom = new JSDOM('<style>:root { --bg:#f4f5f7; --card:#fff; --text:#123; --primary:#15803d; }</style>', {
+    url: 'http://localhost/', runScripts: 'outside-only',
+  });
+  t.after(() => dom.window.close());
+  themeScript.runInContext(dom.getInternalVMContext());
+  const palette = dom.window.NexaAppearance.readSystemPalette();
+  assert.equal(palette.cards, '#ffffff');
+  assert.equal(palette.text, '#112233');
+});
+
 test('account pages automatically apply the saved custom palette', t => {
   for (const page of ['account.html', 'change_password.html', 'change_username.html']) {
     const markup = fs.readFileSync(path.join(root, 'nexa_pi_controller/templates', page), 'utf8');
@@ -791,7 +803,7 @@ test('timers can be toggled in the footer and open the existing timers page', as
   assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-views')),
     ['list', 'grid', 'map', 'timers']);
   assert.equal(button.hidden, false);
-  assert.equal(document.getElementById('view-switch').style.flexGrow, '3');
+  assert.equal(document.querySelectorAll('[data-view]:not([hidden])').length, 3);
   assert.equal(window.localStorage.getItem('nexa-view'), 'grid');
   button.click();
   assert.equal(window.location.hash, '#timers');
@@ -832,9 +844,140 @@ test('timers can be the only optional footer destination', async t => {
   list.checked = false;
   list.dispatchEvent(new window.Event('change', {bubbles: true}));
   assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-views')), ['timers']);
-  assert.equal(document.getElementById('view-switch').style.flexGrow, '0');
+  assert.equal(document.querySelectorAll('[data-view]:not([hidden])').length, 0);
   document.getElementById('open-timers').click();
   assert.equal(document.getElementById('timers-page').hidden, false);
+});
+
+test('footer views can be reordered and retain their positions when hidden or reloaded', async t => {
+  const {window, document} = await setup(t, {view: 'grid', devices: lamps});
+  const optionOrder = () => [...document.querySelectorAll('[data-footer-option]')]
+    .map(option => option.dataset.footerOption);
+  const footerOrder = () => [...document.querySelectorAll('[data-footer-view]')]
+    .map(button => button.dataset.footerView);
+  const option = view => document.querySelector(`[data-footer-option="${view}"]`);
+  const move = (view, key) => option(view).querySelector('.footer-order-handle')
+    .dispatchEvent(new window.KeyboardEvent('keydown', {key, bubbles: true}));
+  document.getElementById('open-settings').click();
+  document.getElementById('settings-appearance-link').click();
+  move('list', 'ArrowUp');
+  assert.deepEqual(optionOrder(), ['list', 'grid', 'map', 'timers', 'tools', 'settings']);
+
+  move('timers', 'ArrowUp');
+  move('timers', 'ArrowUp');
+  move('timers', 'ArrowUp');
+  const order = ['timers', 'list', 'grid', 'map', 'tools'];
+  const savedOrder = [...order, 'settings'];
+  assert.deepEqual(optionOrder(), savedOrder);
+  assert.deepEqual(footerOrder(), order);
+  assert.equal(document.activeElement, option('timers').querySelector('.footer-order-handle'));
+  assert.equal(document.querySelector('#view-bar').lastElementChild.id, 'open-settings');
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-order')), savedOrder);
+  const toggle = document.getElementById('footer-view-timers');
+  toggle.checked = true;
+  toggle.dispatchEvent(new window.Event('change', {bubbles: true}));
+  assert.equal(document.getElementById('open-timers').hidden, false);
+  assert.deepEqual(footerOrder(), order);
+  assert.deepEqual([...document.querySelectorAll('#footer-preview [data-preview-view]')]
+    .map(item => item.dataset.previewView), ['timers', 'list', 'grid', 'map', 'settings']);
+  toggle.checked = false;
+  toggle.dispatchEvent(new window.Event('change', {bubbles: true}));
+  assert.equal(document.getElementById('open-timers').hidden, true);
+  toggle.checked = true;
+  toggle.dispatchEvent(new window.Event('change', {bubbles: true}));
+  assert.deepEqual(footerOrder(), order);
+  document.getElementById('open-timers').click();
+  assert.equal(document.getElementById('timers-page').hidden, false);
+  document.querySelector('[data-view="grid"]').click();
+  assert.equal(document.querySelectorAll('.tile').length, 3);
+
+  const reloaded = await setup(t, {
+    footerViews: JSON.parse(window.localStorage.getItem('nexa-footer-views')),
+    footerOrder: JSON.parse(window.localStorage.getItem('nexa-footer-order')),
+  });
+  assert.deepEqual([...reloaded.document.querySelectorAll('[data-footer-view]')]
+    .map(button => button.dataset.footerView), order);
+  assert.deepEqual([...reloaded.document.querySelectorAll('[data-footer-option]')]
+    .map(row => row.dataset.footerOption), savedOrder);
+  assert.equal(reloaded.document.getElementById('open-timers').hidden, false);
+  reloaded.document.querySelector('[data-footer-option="timers"] .footer-order-handle')
+    .dispatchEvent(new reloaded.window.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
+  assert.deepEqual([...reloaded.document.querySelectorAll('[data-footer-view]')]
+    .map(button => button.dataset.footerView), ['list', 'timers', 'grid', 'map', 'tools']);
+});
+
+test('footer order ignores obsolete and duplicate entries and includes new views', async t => {
+  const {document} = await setup(t, {footerOrder: ['tools', 'removed', 'tools', 'grid']});
+  assert.deepEqual([...document.querySelectorAll('[data-footer-view]')]
+    .map(button => button.dataset.footerView), ['tools', 'grid', 'list', 'map', 'timers']);
+});
+
+test('footer order save failures are reported', async t => {
+  const {window, document} = await setup(t);
+  window.Storage.prototype.setItem = () => { throw new Error('denied'); };
+  document.querySelector('[data-footer-option="grid"] .footer-order-handle')
+    .dispatchEvent(new window.KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
+  assert.equal(document.getElementById('toast').textContent,
+    'Could not save your preference on this browser.');
+});
+
+test('dragging a footer handle reorders the views and cancellation leaves them unchanged', async t => {
+  const {window, document} = await setup(t);
+  const rows = [...document.querySelectorAll('[data-footer-option]')];
+  rows.forEach((row, index) => {
+    row.getBoundingClientRect = () => ({top: index * 70, height: 70});
+  });
+  const handle = document.querySelector('[data-footer-option="tools"] .footer-order-handle');
+  handle.setPointerCapture = () => {};
+  const pointer = (type, y) => {
+    const event = new window.MouseEvent(type, {bubbles: true, clientY: y, button: 0});
+    Object.defineProperty(event, 'pointerId', {value: 1});
+    handle.dispatchEvent(event);
+  };
+  pointer('pointerdown', 320);
+  pointer('pointermove', 10);
+  assert.equal(rows[0].classList.contains('drag-target'), true);
+  pointer('pointercancel', 10);
+  assert.equal(rows[0].classList.contains('drag-target'), false);
+  assert.equal(window.localStorage.getItem('nexa-footer-order'), null);
+  pointer('pointerdown', 320);
+  pointer('pointermove', 10);
+  pointer('pointerup', 10);
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-order')),
+    ['tools', 'list', 'grid', 'map', 'timers', 'settings']);
+  assert.equal(document.querySelector('#view-bar').lastElementChild.id, 'open-settings');
+  assert.equal(document.querySelector('.footer-option-fixed input'), null);
+});
+
+test('settings can be reordered while remaining visible, including after reload', async t => {
+  const {window, document} = await setup(t, {footerViews: ['list', 'grid']});
+  const handle = document.querySelector('[data-footer-option="settings"] .footer-order-handle');
+  for (let i = 0; i < 5; i++) {
+    handle.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
+  }
+  const order = ['settings', 'list', 'grid', 'map', 'timers', 'tools'];
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-order')), order);
+  assert.equal(document.querySelector('#view-bar').firstElementChild.id, 'open-settings');
+  assert.equal(document.getElementById('open-settings').hidden, false);
+  assert.deepEqual([...document.querySelectorAll('#footer-preview [data-preview-view]')]
+    .map(item => item.dataset.previewView), ['settings', 'list', 'grid']);
+  const reloaded = await setup(t, {footerViews: ['list', 'grid'], footerOrder: order});
+  assert.equal(reloaded.document.querySelector('#view-bar').firstElementChild.id, 'open-settings');
+  reloaded.document.getElementById('open-settings').click();
+  assert.equal(reloaded.document.getElementById('settings-page').hidden, false);
+  const rows = [...reloaded.document.querySelectorAll('[data-footer-option]')];
+  rows.forEach((row, index) => {
+    row.getBoundingClientRect = () => ({top: index * 70, height: 70});
+  });
+  const draggedHandle = reloaded.document.querySelector('[data-footer-option="settings"] .footer-order-handle');
+  draggedHandle.setPointerCapture = () => {};
+  for (const [type, y] of [['pointerdown', 35], ['pointermove', 500], ['pointerup', 500]]) {
+    const event = new reloaded.window.MouseEvent(type, {bubbles: true, clientY: y, button: 0});
+    Object.defineProperty(event, 'pointerId', {value: 1});
+    draggedHandle.dispatchEvent(event);
+  }
+  assert.equal(reloaded.document.querySelector('#view-bar').lastElementChild.id, 'open-settings');
+  assert.equal(JSON.parse(reloaded.window.localStorage.getItem('nexa-footer-order')).at(-1), 'settings');
 });
 
 test('tools can be enabled in the footer and opens the receiver page', async t => {

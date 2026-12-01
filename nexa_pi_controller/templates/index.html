@@ -69,6 +69,9 @@
 </dialog>
 <main>
   <header class="topbar">
+    <a id="appearance-settings-back" class="settings-back-link" href="#settings" hidden>
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> Settings
+    </a>
     <div class="topbar-title">
       <h1 id="page-title">Nexa Control</h1>
       <p id="summary" class="summary">0 outlets · 0 on</p>
@@ -182,12 +185,9 @@
     </div>
   </section>
   <section id="appearance-page" hidden>
-    <a id="appearance-settings-back" class="settings-back-link" href="#settings">
-      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> Settings
-    </a>
-    <div class="appearance-panel">
-      <label for="appearance-theme">Color theme</label>
-      <select id="appearance-theme">
+    <div class="appearance-themes">
+      <h2 id="appearance-theme-heading" class="appearance-section-heading">Color theme</h2>
+      <select id="appearance-theme" aria-label="Color theme" hidden>
         <option value="system">System default</option>
         <option value="dark">Dark</option>
         <option value="light">Light</option>
@@ -196,42 +196,82 @@
         <option value="sage">Sage &amp; cream</option>
         <option value="custom">Custom</option>
       </select>
-      <p class="appearance-description">Changes apply immediately and are saved on this device.</p>
+      <div id="appearance-theme-cards" class="appearance-theme-cards" role="group" aria-labelledby="appearance-theme-heading"></div>
+      <p class="appearance-description">Changes apply immediately and are saved on this device. Themes saved from Custom appear here.</p>
+    </div>
+    <div id="custom-colors-panel" class="appearance-panel custom-colors-panel" hidden>
       <div id="custom-palette" class="custom-palette" hidden>
+        <div class="appearance-panel-heading"><h2>Custom colors</h2><span>Preview</span></div>
+        <div class="appearance-preview" aria-hidden="true">
+          <div class="appearance-preview-card">
+            <div><strong>Living room</strong><span>On</span></div>
+            <span class="appearance-preview-switch"></span>
+          </div>
+        </div>
         <label class="appearance-color">
           <span>Background</span>
+          <output id="appearance-background-value" for="appearance-background"></output>
           <input id="appearance-background" type="color" aria-label="Page background color">
         </label>
         <label class="appearance-color">
           <span>Cards</span>
+          <output id="appearance-cards-value" for="appearance-cards"></output>
           <input id="appearance-cards" type="color" aria-label="Card color">
         </label>
         <label class="appearance-color">
           <span>Text</span>
+          <output id="appearance-text-value" for="appearance-text"></output>
           <input id="appearance-text" type="color" aria-label="Text color">
         </label>
         <label class="appearance-color">
           <span>Accent</span>
+          <output id="appearance-accent-value" for="appearance-accent"></output>
           <input id="appearance-accent" type="color" aria-label="Accent color">
         </label>
+        <div id="save-custom-theme-panel" class="save-theme-panel" hidden>
+          <label for="appearance-theme-name">Save this palette as a theme</label>
+          <div class="save-theme-controls">
+            <input id="appearance-theme-name" type="text" maxlength="40" placeholder="Theme name">
+            <button id="save-custom-theme" class="primary" type="button">Save as theme</button>
+          </div>
+        </div>
       </div>
       <button id="appearance-reset" class="secondary" type="button" hidden>Reset to system colors</button>
     </div>
-    <div class="appearance-panel footer-views-panel">
+    <div class="footer-views-panel">
       <fieldset class="appearance-footer-views">
-        <legend>Footer views</legend>
-        <p class="appearance-description">Choose which views appear in the footer.</p>
-        <label><input id="footer-view-list" type="checkbox" value="list"> List</label>
-        <label><input id="footer-view-grid" type="checkbox" value="grid"> Grid</label>
-        <label><input id="footer-view-map" type="checkbox" value="map"> Map</label>
-        <label><input id="footer-view-timers" type="checkbox" value="timers"> Timers</label>
-        <label><input id="footer-view-tools" type="checkbox" value="tools"> Tools</label>
+        <legend class="appearance-section-heading">Footer views</legend>
+        <p class="appearance-description">Choose footer views and drag the handles to reorder. Use arrow keys on a focused handle.</p>
+        <div id="footer-preview" class="footer-preview" aria-hidden="true"></div>
+        <div id="footer-view-options">
+          <div class="footer-view-option" data-footer-option="list">
+            <button type="button" class="footer-order-handle" aria-label="Reorder List" title="Drag to reorder; use arrow keys">⠿</button>
+            <label><span class="footer-option-icon material-symbols-outlined" aria-hidden="true">view_list</span><span class="footer-option-name">List</span><input id="footer-view-list" type="checkbox" value="list" role="switch"></label>
+          </div>
+          <div class="footer-view-option" data-footer-option="grid">
+            <button type="button" class="footer-order-handle" aria-label="Reorder Grid" title="Drag to reorder; use arrow keys">⠿</button>
+            <label><span class="footer-option-icon material-symbols-outlined" aria-hidden="true">grid_view</span><span class="footer-option-name">Grid</span><input id="footer-view-grid" type="checkbox" value="grid" role="switch"></label>
+          </div>
+          <div class="footer-view-option" data-footer-option="map">
+            <button type="button" class="footer-order-handle" aria-label="Reorder Map" title="Drag to reorder; use arrow keys">⠿</button>
+            <label><span class="footer-option-icon material-symbols-outlined" aria-hidden="true">map</span><span class="footer-option-name">Map</span><input id="footer-view-map" type="checkbox" value="map" role="switch"></label>
+          </div>
+          <div class="footer-view-option" data-footer-option="timers">
+            <button type="button" class="footer-order-handle" aria-label="Reorder Timers" title="Drag to reorder; use arrow keys">⠿</button>
+            <label><span class="footer-option-icon material-symbols-outlined" aria-hidden="true">schedule</span><span class="footer-option-name">Timers</span><input id="footer-view-timers" type="checkbox" value="timers" role="switch"></label>
+          </div>
+          <div class="footer-view-option" data-footer-option="tools">
+            <button type="button" class="footer-order-handle" aria-label="Reorder Tools" title="Drag to reorder; use arrow keys">⠿</button>
+            <label><span class="footer-option-icon material-symbols-outlined" aria-hidden="true">build</span><span class="footer-option-name">Tools</span><input id="footer-view-tools" type="checkbox" value="tools" role="switch"></label>
+          </div>
+          <div class="footer-view-option footer-option-fixed" data-footer-option="settings">
+            <button type="button" class="footer-order-handle" aria-label="Reorder Settings" title="Drag to reorder; use arrow keys">⠿</button>
+            <span class="footer-option-icon material-symbols-outlined" aria-hidden="true">settings</span>
+            <span>Settings<small>Always shown</small></span>
+          </div>
+        </div>
+        <span id="footer-order-announcement" class="sr-only" aria-live="polite"></span>
       </fieldset>
-    </div>
-    <div id="save-custom-theme-panel" class="save-theme-panel" hidden>
-      <label for="appearance-theme-name">Save this palette as a theme</label>
-      <input id="appearance-theme-name" type="text" maxlength="40" placeholder="Theme name">
-      <button id="save-custom-theme" class="secondary" type="button">Save as theme</button>
     </div>
   </section>
   <section id="map-view" hidden>
@@ -264,16 +304,14 @@
 </main>
 
 <footer id="view-bar" class="view-bar">
-  <div id="view-switch" class="view-switch" role="group" aria-label="Layout">
-    <button type="button" data-view="list" aria-label="List view" aria-pressed="true"><span>List</span></button>
-    <button type="button" data-view="grid" aria-label="Grid view" aria-pressed="false"><span>Grid</span></button>
-    <button type="button" data-view="map" aria-label="Map view" aria-pressed="false"><span>Map</span></button>
-  </div>
-  <button id="open-timers" class="settings-button" type="button" aria-label="Timers" aria-pressed="false" hidden>
+  <button class="settings-button view-button" type="button" data-footer-view="list" data-view="list" aria-label="List view" aria-pressed="true"><span>List</span></button>
+  <button class="settings-button view-button" type="button" data-footer-view="grid" data-view="grid" aria-label="Grid view" aria-pressed="false"><span>Grid</span></button>
+  <button class="settings-button view-button" type="button" data-footer-view="map" data-view="map" aria-label="Map view" aria-pressed="false"><span>Map</span></button>
+  <button id="open-timers" class="settings-button" type="button" data-footer-view="timers" aria-label="Timers" aria-pressed="false" hidden>
     <span id="timers-icon" class="icon-slot"></span>
     <span>Timers</span>
   </button>
-  <button id="open-tools" class="settings-button" type="button" aria-label="Tools" aria-pressed="false" hidden>
+  <button id="open-tools" class="settings-button" type="button" data-footer-view="tools" aria-label="Tools" aria-pressed="false" hidden>
     <span id="tools-icon" class="icon-slot"></span>
     <span>Tools</span>
   </button>
