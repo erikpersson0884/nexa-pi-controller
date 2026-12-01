@@ -773,6 +773,70 @@ test('appearance settings control and persist visible footer views', async t => 
   assert.equal(reloaded.document.querySelector('[data-view="list"]').getAttribute('aria-pressed'), 'true');
 });
 
+test('timers can be toggled in the footer and open the existing timers page', async t => {
+  const {window, document} = await setup(t, {
+    devices: lamps, view: 'grid',
+    timers: {countdowns: [], schedules: [
+      {id: 's1', units: [1], action: 'off', time: '07:30', days: [0], enabled: true},
+    ]},
+  });
+  const button = document.getElementById('open-timers');
+  const toggle = document.getElementById('footer-view-timers');
+  assert.equal(button.hidden, true);
+  assert.equal(toggle.checked, false);
+  document.getElementById('open-settings').click();
+  document.getElementById('settings-appearance-link').click();
+  toggle.checked = true;
+  toggle.dispatchEvent(new window.Event('change', {bubbles: true}));
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-views')),
+    ['list', 'grid', 'map', 'timers']);
+  assert.equal(button.hidden, false);
+  assert.equal(document.getElementById('view-switch').style.flexGrow, '3');
+  assert.equal(window.localStorage.getItem('nexa-view'), 'grid');
+  button.click();
+  assert.equal(window.location.hash, '#timers');
+  assert.equal(document.getElementById('timers-page').hidden, false);
+  assert.equal(document.getElementById('outlet-list').hidden, true);
+  assert.equal(document.querySelectorAll('#timers-page-list .timer-row').length, 1);
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(document.getElementById('open-settings').getAttribute('aria-pressed'), 'false');
+  document.getElementById('page-add-timer').click();
+  assert.equal(document.getElementById('editor-sheet').hidden, false);
+
+  const reloaded = await setup(t, {
+    footerViews: JSON.parse(window.localStorage.getItem('nexa-footer-views')), hash: '#timers',
+  });
+  assert.equal(reloaded.document.getElementById('open-timers').hidden, false);
+  assert.equal(reloaded.document.getElementById('open-timers').getAttribute('aria-pressed'), 'true');
+
+  reloaded.document.getElementById('open-settings').click();
+  reloaded.document.getElementById('settings-appearance-link').click();
+  const reloadedToggle = reloaded.document.getElementById('footer-view-timers');
+  reloadedToggle.checked = false;
+  reloadedToggle.dispatchEvent(new reloaded.window.Event('change', {bubbles: true}));
+  assert.equal(reloaded.document.getElementById('open-timers').hidden, true);
+  reloaded.document.getElementById('open-settings').click();
+  reloaded.document.getElementById('settings-timers-link').click();
+  assert.equal(reloaded.document.getElementById('timers-page').hidden, false);
+  assert.equal(reloaded.document.getElementById('open-settings').getAttribute('aria-pressed'), 'true');
+});
+
+test('timers can be the only optional footer destination', async t => {
+  const {window, document} = await setup(t, {view: 'map', footerViews: ['timers']});
+  document.getElementById('open-settings').click();
+  document.getElementById('settings-appearance-link').click();
+  const list = document.getElementById('footer-view-list');
+  list.checked = true;
+  list.dispatchEvent(new window.Event('change', {bubbles: true}));
+  assert.equal(window.localStorage.getItem('nexa-view'), 'list');
+  list.checked = false;
+  list.dispatchEvent(new window.Event('change', {bubbles: true}));
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-views')), ['timers']);
+  assert.equal(document.getElementById('view-switch').style.flexGrow, '0');
+  document.getElementById('open-timers').click();
+  assert.equal(document.getElementById('timers-page').hidden, false);
+});
+
 test('tools can be enabled in the footer and opens the receiver page', async t => {
   const {window, document} = await setup(t);
   const button = document.getElementById('open-tools');

@@ -70,6 +70,7 @@ Built with Python, Flask, Docker, and Raspberry Pi.
 - Map view: draw rooms on multiple floors, assign outlets to each room, then tap a room to switch its outlets. Existing maps become the Ground floor
 - Countdown timers ("turn off in 30 minutes")
 - Weekly schedules (time + days), which can be disabled or deleted
+- Add Timers to the footer through Settings → Appearance → Footer views for quick access
 - Timers, outlets and last-known states are saved to disk and survive restarts
 - Runs directly with Python or as a Docker container
 - Docker runs with Gunicorn as the production WSGI server

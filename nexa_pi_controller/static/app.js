@@ -30,14 +30,15 @@ let suppressTileClick = false;
 let allOffTimer = null;
 let allCommandInProgress = false;
 let appearance = {theme: 'system', custom: null, customEdited: false, savedThemes: []};
-let footerViews = readFooterViews();
 const MAP_SIZE = 100;
 const MIN_ROOM_SIZE = 10;
 const LONG_PRESS_MS = 500;
 const ALL_OFF_DOUBLE_PRESS_MS = 400;
 const APPEARANCE_STORAGE_KEY = 'nexa-appearance';
 const FOOTER_VIEW_STORAGE_KEY = 'nexa-footer-views';
-const FOOTER_VIEWS = ['list', 'grid', 'map', 'tools'];
+const LAYOUT_VIEWS = ['list', 'grid', 'map'];
+const FOOTER_VIEWS = [...LAYOUT_VIEWS, 'timers', 'tools'];
+let footerViews = readFooterViews();
 function readView() {
   try {
     const view = localStorage.getItem('nexa-view');
@@ -48,9 +49,9 @@ function readView() {
 function readFooterViews() {
   try {
     const savedViews = JSON.parse(localStorage.getItem('nexa-footer-views'));
-    if (!Array.isArray(savedViews)) return ['list', 'grid', 'map'];
-    return ['list', 'grid', 'map', 'tools'].filter(view => savedViews.includes(view));
-  } catch (_) { return ['list', 'grid', 'map']; }
+    if (!Array.isArray(savedViews)) return [...LAYOUT_VIEWS];
+    return FOOTER_VIEWS.filter(view => savedViews.includes(view));
+  } catch (_) { return [...LAYOUT_VIEWS]; }
 }
 
 function setView(view, leaveUtilityPage = true) {
@@ -71,7 +72,7 @@ function updateFooterViews() {
     console.error('Could not save footer views:', error);
     showToast('Could not save your preference on this browser.');
   }
-  const layouts = footerViews.filter(view => view !== 'tools');
+  const layouts = footerViews.filter(view => LAYOUT_VIEWS.includes(view));
   if (layouts.length && !layouts.includes(viewMode)) {
     setView(layouts[0], false);
     return;
@@ -836,7 +837,9 @@ function renderDevices() {
   document.getElementById('appearance-page').hidden = !appearancePage;
   document.getElementById('timers-page').hidden = !timersPage;
   document.getElementById('tools-page').hidden = !toolsPage;
-  document.getElementById('open-settings').setAttribute('aria-pressed', String(utilityPage && !toolsPage));
+  document.getElementById('open-settings').setAttribute('aria-pressed',
+    String(utilityPage && !toolsPage && !(timersPage && footerViews.includes('timers'))));
+  document.getElementById('open-timers').setAttribute('aria-pressed', String(timersPage));
   document.getElementById('open-tools').setAttribute('aria-pressed', String(toolsPage));
   list.classList.toggle('grid', grid);
   document.body.classList.toggle('view-grid', grid);
@@ -853,7 +856,8 @@ function renderDevices() {
   document.getElementById('reorder-done').hidden = !reorderMode;
   document.getElementById('view-bar').hidden = reorderMode;
   const viewSwitch = document.getElementById('view-switch');
-  viewSwitch.style.flex = String(footerViews.filter(view => view !== 'tools').length);
+  viewSwitch.style.flex = String(footerViews.filter(view => LAYOUT_VIEWS.includes(view)).length);
+  document.getElementById('open-timers').hidden = !footerViews.includes('timers');
   document.getElementById('open-tools').hidden = !footerViews.includes('tools');
   document.querySelectorAll('[data-view]').forEach(button => {
     button.hidden = !footerViews.includes(button.dataset.view);
@@ -1527,6 +1531,7 @@ async function refresh() {
 document.getElementById('add-outlet').onclick = openPairModal;
 document.getElementById('all-off').onclick = allOff;
 document.getElementById('open-settings').onclick = () => showUtilityPage('settings');
+document.getElementById('open-timers').onclick = () => showUtilityPage('timers');
 document.getElementById('open-tools').onclick = () => showUtilityPage('tools');
 document.getElementById('settings-timers-link').onclick = event => {
   event.preventDefault();
@@ -1588,6 +1593,7 @@ document.getElementById('floor-form').onsubmit = saveFloor;
 document.getElementById('room-form').onsubmit = saveRoom;
 document.getElementById('delete-room').onclick = deleteRoom;
 document.getElementById('settings-icon').append(materialIcon('settings', 20));
+document.getElementById('timers-icon').append(materialIcon('schedule', 22));
 document.getElementById('tools-icon').append(materialIcon('build', 22));
 document.getElementById('tools-receiver-icon').append(materialIcon('sensors', 22));
 document.getElementById('settings-appearance-icon').append(materialIcon('palette', 20));
