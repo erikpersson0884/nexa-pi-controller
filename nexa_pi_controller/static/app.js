@@ -125,6 +125,8 @@ function syncAppearanceControls() {
   select.value = appearance.theme;
   document.getElementById('custom-palette').hidden = appearance.theme !== 'custom';
   document.getElementById('save-custom-theme-panel').hidden = appearance.theme !== 'custom';
+  document.getElementById('appearance-reset').hidden =
+    appearance.theme !== 'custom' && !appearance.theme.startsWith('saved:');
   const palette = paletteForTheme(appearance.theme);
   document.getElementById('appearance-background').value = palette.background;
   document.getElementById('appearance-cards').value = palette.cards;

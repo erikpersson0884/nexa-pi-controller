@@ -586,12 +586,15 @@ test('appearance settings apply and save preset and custom palettes', async t =>
   assert.equal(document.getElementById('appearance-page').hidden, false);
   assert.equal(document.getElementById('settings-page').hidden, true);
   assert.equal(document.getElementById('save-custom-theme-panel').hidden, true);
+  const reset = document.getElementById('appearance-reset');
+  assert.equal(reset.hidden, true);
 
   const theme = document.getElementById('appearance-theme');
   theme.value = 'sage';
   theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '#fbf8e8');
   assert.match(document.body.style.backgroundImage, /linear-gradient/);
+  assert.equal(reset.hidden, true);
 
   theme.value = 'ocean';
   theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
@@ -600,6 +603,7 @@ test('appearance settings apply and save preset and custom palettes', async t =>
 
   theme.value = 'custom';
   theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
+  assert.equal(reset.hidden, false);
   const saveThemePanel = document.getElementById('save-custom-theme-panel');
   assert.equal(saveThemePanel.hidden, false);
   assert.equal(saveThemePanel.parentElement.id, 'appearance-page');
@@ -629,14 +633,28 @@ test('appearance settings apply and save preset and custom palettes', async t =>
   theme.value = savedThemeOption.value;
   theme.dispatchEvent(new document.defaultView.Event('change', {bubbles: true}));
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '#123456');
+  assert.equal(reset.hidden, false);
 
-  document.getElementById('appearance-reset').click();
+  reset.click();
   assert.equal(theme.value, 'system');
+  assert.equal(reset.hidden, true);
   assert.equal(saveThemePanel.hidden, true);
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '');
   assert.equal(document.body.style.backgroundImage, '');
   document.getElementById('appearance-settings-back').click();
   assert.equal(document.getElementById('settings-page').hidden, false);
+});
+
+test('reset visibility follows the persisted selected theme', async t => {
+  const custom = await setup(t, {appearance: {theme: 'custom'}});
+  assert.equal(custom.document.getElementById('appearance-reset').hidden, false);
+  const saved = await setup(t, {appearance: {
+    theme: 'saved:mine',
+    savedThemes: [{id: 'mine', name: 'Mine', palette: {background: '#123456'}}],
+  }});
+  assert.equal(saved.document.getElementById('appearance-reset').hidden, false);
+  const preset = await setup(t, {appearance: {theme: 'dark', customEdited: true}});
+  assert.equal(preset.document.getElementById('appearance-reset').hidden, true);
 });
 
 test('sage controls and surfaces meet contrast requirements', async t => {
