@@ -339,8 +339,8 @@ button.settings-link .settings-link-chevron { display:inline-flex; }
 .view-bar .settings-button > span:last-child { font-size:.75rem; }
 .view-bar .settings-button[aria-pressed="true"] { color:var(--on); }
 body { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
-#outlet-list.grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px;
-                    padding-bottom:80px; }
+#outlet-list.grid:not([hidden]) { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px;
+                                 padding-bottom:80px; }
 #outlet-list.grid .empty { grid-column:1 / -1; padding:8px; }
 .tile-wrap { position:relative; min-width:0; }
 .tile { display:flex; flex-direction:column; justify-content:space-between; width:100%; height:132px;

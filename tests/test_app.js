@@ -463,6 +463,23 @@ test('applies the stored grid view on load and renders tiles', async t => {
   assert.equal(document.getElementById('all-off').hidden, false);
 });
 
+test('hides the grid layout on settings pages and restores it on return', async t => {
+  const {window, document} = await setup(t, {devices: lamps, view: 'grid'});
+  const stylesheet = document.createElement('style');
+  stylesheet.textContent = fs.readFileSync(path.join(root, 'nexa_pi_controller/static/app.css'), 'utf8');
+  document.head.append(stylesheet);
+  const list = document.getElementById('outlet-list');
+  assert.equal(window.getComputedStyle(list).display, 'grid');
+
+  document.getElementById('open-settings').click();
+  assert.equal(window.getComputedStyle(list).display, 'none');
+  document.getElementById('settings-timers-link').click();
+  assert.equal(window.getComputedStyle(list).display, 'none');
+  document.querySelector('[data-view="grid"]').click();
+  assert.equal(window.getComputedStyle(list).display, 'grid');
+  assert.equal(document.querySelectorAll('.tile').length, 3);
+});
+
 test('falls back to list view when localStorage is unavailable', async t => {
   const {window, document} = await setup(t, {devices: lamps});
   window.Storage.prototype.getItem = () => { throw new Error('denied'); };
