@@ -50,7 +50,7 @@ Nexa Controller Pi lets you switch Nexa self-learning outlets from your phone or
 
 Nexa radio is one-way, but the app can listen for commands with a 433 MHz receiver and update the displayed state when a physical remote or another transmitter is used.
 
-Enable **Tools** under Settings → Appearance → Footer views, then open Tools → Receiver to see the latest 50 received commands. You can also visit `/receiver-log` while signed in. Select an entry to expand its details; refresh pauses while an entry is open and otherwise runs every 5 seconds. The log is held in memory and resets when the app restarts.
+Enable **Tools** under Settings → Bottom navigation, then open Tools → Receiver to see the latest 50 received commands. You can also visit `/receiver-log` while signed in. Select an entry to expand its details; refresh pauses while an entry is open and otherwise runs every 5 seconds. The log is held in memory and resets when the app restarts.
 Individual commands show the currently configured outlet name for the received unit and the controller's transmitter ID. A group command is applied to all configured outlets; the raw unit is shown for diagnostics.
 
 The development launcher adds example receiver log entries on startup without changing outlet state.
@@ -70,8 +70,9 @@ Built with Python, Flask, Docker, and Raspberry Pi.
 - Map view: draw rooms on multiple floors, assign outlets to each room, then tap a room to switch its outlets. Existing maps become the Ground floor
 - Countdown timers ("turn off in 30 minutes")
 - Weekly schedules (time + days), which can be disabled or deleted
-- Add Timers to the footer through Settings → Appearance → Footer views for quick access
-- Drag footer views to reorder them in Settings → Appearance → Footer views; Settings is always shown
+- Save and remove custom themes under Settings → Color theme
+- Add Timers to the bottom navigation through Settings → Bottom navigation for quick access
+- Drag navigation items to reorder them in Settings → Bottom navigation; Settings is always shown
 - Timers, outlets and last-known states are saved to disk and survive restarts
 - Runs directly with Python or as a Docker container
 - Docker runs with Gunicorn as the production WSGI server

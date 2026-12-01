@@ -24,12 +24,14 @@ let editorUnits = [];
 let timerSheetOpen = false;
 let settingsPage = location.hash === '#settings';
 let appearancePage = location.hash === '#appearance';
+let navigationPage = location.hash === '#navigation';
 let timersPage = location.hash === '#timers';
 let toolsPage = location.hash === '#tools';
 let suppressTileClick = false;
 let allOffTimer = null;
 let allCommandInProgress = false;
 let appearance = {theme: 'system', custom: null, customEdited: false, savedThemes: []};
+let removingThemeId = null;
 const MAP_SIZE = 100;
 const MIN_ROOM_SIZE = 10;
 const LONG_PRESS_MS = 500;
@@ -108,7 +110,7 @@ function moveFooterView(view, target) {
   const option = document.querySelector(`[data-footer-option="${view}"]`);
   option.querySelector('.footer-order-handle').focus();
   document.getElementById('footer-order-announcement').textContent =
-    `Footer order updated (${target + 1}/${footerOrder.length})`;
+    `Navigation order updated (${target + 1}/${footerOrder.length})`;
   try {
     localStorage.setItem(FOOTER_ORDER_STORAGE_KEY, JSON.stringify(footerOrder));
   } catch (error) {
@@ -173,7 +175,7 @@ function setupFooterDrag(view, handle) {
 
 function setView(view, leaveUtilityPage = true) {
   viewMode = ['grid', 'map'].includes(view) ? view : 'list';
-  if (leaveUtilityPage && (settingsPage || appearancePage || timersPage || toolsPage)) showUtilityPage(null);
+  if (leaveUtilityPage && (settingsPage || appearancePage || navigationPage || timersPage || toolsPage)) showUtilityPage(null);
   try { localStorage.setItem('nexa-view', viewMode); } catch (_) {}
   if (viewMode !== 'map' && mapEditing) cancelMapEditing();
   renderDevices();
@@ -201,6 +203,7 @@ function updateFooterViews() {
 function showUtilityPage(page) {
   settingsPage = page === 'settings';
   appearancePage = page === 'appearance';
+  navigationPage = page === 'navigation';
   timersPage = page === 'timers';
   toolsPage = page === 'tools';
   const hash = page ? `#${page}` : '';
@@ -272,9 +275,9 @@ function syncAppearanceControls() {
   });
   document.getElementById('custom-palette').hidden = appearance.theme !== 'custom';
   document.getElementById('save-custom-theme-panel').hidden = appearance.theme !== 'custom';
-  document.getElementById('appearance-reset').hidden =
-    appearance.theme !== 'custom' && !appearance.theme.startsWith('saved:');
-  document.getElementById('custom-colors-panel').hidden = document.getElementById('appearance-reset').hidden;
+  document.getElementById('appearance-reset').hidden = appearance.theme !== 'custom';
+  document.getElementById('appearance-remove').hidden = !appearance.theme.startsWith('saved:');
+  document.getElementById('custom-colors-panel').hidden = appearance.theme !== 'custom';
   const palette = paletteForTheme(appearance.theme);
   ['background', 'cards', 'text', 'accent'].forEach(key => {
     document.getElementById(`appearance-${key}`).value = palette[key];
@@ -355,6 +358,37 @@ function resetAppearance() {
   saveAppearance();
 }
 
+function openRemoveTheme() {
+  if (!appearance.theme.startsWith('saved:')) return;
+  const savedTheme = appearance.savedThemes.find(theme => `saved:${theme.id}` === appearance.theme);
+  if (!savedTheme) return;
+  removingThemeId = savedTheme.id;
+  document.getElementById('remove-theme-name').textContent = savedTheme.name;
+  document.getElementById('remove-theme-modal').hidden = false;
+  document.getElementById('cancel-remove-theme').focus();
+}
+
+function removeSavedTheme() {
+  if (!removingThemeId) return;
+  const updated = {
+    ...appearance,
+    theme: appearance.theme === `saved:${removingThemeId}` ? 'system' : appearance.theme,
+    savedThemes: appearance.savedThemes.filter(theme => theme.id !== removingThemeId),
+  };
+  try {
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(updated));
+  } catch (error) {
+    showToast(`Could not save appearance: ${error.message}`);
+    return;
+  }
+  appearance = updated;
+  applyAppearance();
+  syncAppearanceControls();
+  closeOverlay('remove-theme-modal');
+  document.querySelector('#appearance-theme-cards [aria-pressed="true"]').focus();
+  showToast('Theme removed');
+}
+
 function materialIcon(name, size = 24) {
   const span = document.createElement('span');
   span.className = 'material-symbols-outlined';
@@ -397,6 +431,11 @@ function showToast(message) {
 
 function closeOverlay(id) {
   document.getElementById(id).hidden = true;
+  if (id === 'remove-theme-modal') {
+    removingThemeId = null;
+    const remove = document.getElementById('appearance-remove');
+    if (appearancePage && !remove.hidden) remove.focus();
+  }
   if (id === 'timer-sheet') { timerUnit = null; timerSheetOpen = false; }
   if (id === 'editor-sheet') editing = null;
   if (id === 'room-modal') editingRoom = null;
@@ -976,7 +1015,7 @@ function attachLongPress(node, onLongPress) {
 function renderDevices() {
   const list = document.getElementById('outlet-list');
   while (list.firstChild) list.removeChild(list.firstChild);
-  const utilityPage = settingsPage || appearancePage || timersPage || toolsPage;
+  const utilityPage = settingsPage || appearancePage || navigationPage || timersPage || toolsPage;
   const grid = viewMode === 'grid' && !reorderMode;
   const mapView = viewMode === 'map' && !reorderMode && !utilityPage;
   list.hidden = mapView || utilityPage;
@@ -984,8 +1023,9 @@ function renderDevices() {
   document.getElementById('settings-page').hidden = !settingsPage;
   document.getElementById('language-toggle').hidden = !settingsPage;
   document.getElementById('appearance-page').hidden = !appearancePage;
-  document.getElementById('appearance-settings-back').hidden = !appearancePage;
-  document.body.classList.toggle('view-appearance', appearancePage);
+  document.getElementById('navigation-page').hidden = !navigationPage;
+  document.getElementById('appearance-settings-back').hidden = !(appearancePage || navigationPage);
+  document.body.classList.toggle('view-appearance', appearancePage || navigationPage);
   document.querySelectorAll('#footer-preview [data-preview-view]').forEach(item => {
     item.classList.toggle('active', item.dataset.previewView === viewMode);
   });
@@ -999,12 +1039,14 @@ function renderDevices() {
   document.body.classList.toggle('view-grid', grid);
   const onCount = devices.filter(d => d.state === true).length;
   document.getElementById('page-title').textContent = reorderMode
-    ? 'Reorder' : settingsPage ? 'Settings' : appearancePage ? 'Appearance' : toolsPage ? 'Tools'
+    ? 'Reorder' : settingsPage ? 'Settings' : appearancePage ? 'Color theme'
+      : navigationPage ? 'Bottom navigation' : toolsPage ? 'Tools'
       : 'Nexa Control';
   document.getElementById('summary').textContent = reorderMode
     ? 'Drag the handle or use the arrows'
     : settingsPage ? 'Manage Nexa Control'
-      : appearancePage ? 'Customize how Nexa Control looks' : toolsPage ? 'View received commands'
+      : appearancePage ? 'Choose a preset or create your own palette.'
+        : navigationPage ? 'Choose which pages appear in the bottom bar.' : toolsPage ? 'View received commands'
         : `${devices.length} outlet${devices.length === 1 ? '' : 's'} · ${onCount} on`;
   document.getElementById('all-off').hidden = reorderMode || utilityPage;
   document.getElementById('reorder-done').hidden = !reorderMode;
@@ -1016,7 +1058,7 @@ function renderDevices() {
     button.setAttribute('aria-pressed', String(!utilityPage && button.dataset.view === viewMode));
   });
   document.getElementById('add-outlet').hidden = reorderMode || utilityPage || grid || mapView;
-  if (settingsPage || appearancePage || toolsPage) {
+  if (settingsPage || appearancePage || navigationPage || toolsPage) {
     return;
   }
   if (timersPage) {
@@ -1697,6 +1739,10 @@ document.getElementById('settings-appearance-link').onclick = event => {
   event.preventDefault();
   showUtilityPage('appearance');
 };
+document.getElementById('settings-navigation-link').onclick = event => {
+  event.preventDefault();
+  showUtilityPage('navigation');
+};
 document.getElementById('appearance-settings-back').onclick = event => {
   event.preventDefault();
   showUtilityPage('settings');
@@ -1718,10 +1764,13 @@ syncFooterOrder();
   });
 document.getElementById('save-custom-theme').onclick = saveCustomTheme;
 document.getElementById('appearance-reset').onclick = resetAppearance;
+document.getElementById('appearance-remove').onclick = openRemoveTheme;
+document.getElementById('confirm-remove-theme').onclick = removeSavedTheme;
 document.getElementById('page-add-timer').onclick = () => openEditor('countdown');
 window.addEventListener('hashchange', () => {
   settingsPage = location.hash === '#settings';
   appearancePage = location.hash === '#appearance';
+  navigationPage = location.hash === '#navigation';
   timersPage = location.hash === '#timers';
   toolsPage = location.hash === '#tools';
   renderDevices();
@@ -1753,6 +1802,7 @@ document.getElementById('timers-icon').append(materialIcon('schedule', 22));
 document.getElementById('tools-icon').append(materialIcon('build', 22));
 document.getElementById('tools-receiver-icon').append(materialIcon('sensors', 22));
 document.getElementById('settings-appearance-icon').append(materialIcon('palette', 20));
+document.getElementById('settings-navigation-icon').append(materialIcon('view_list', 20));
 document.getElementById('settings-timers-icon').append(materialIcon('schedule', 20));
 document.getElementById('reorder-done').onclick = () => leaveReorderMode(true);
 document.getElementById('pair-form').onsubmit = pairOutlet;

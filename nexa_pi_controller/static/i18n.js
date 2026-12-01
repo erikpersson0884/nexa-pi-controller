@@ -2,6 +2,17 @@
   const translations = {
     'Personalization': 'Anpassning',
     'Appearance': 'Utseende',
+    'Theme': 'Tema',
+    'Bottom navigation': 'Nedre navigeringsfält',
+    'Choose a preset or create a custom palette': 'Välj ett färdigt tema eller skapa en egen färgpalett',
+    'Choose a preset or create your own palette.': 'Välj ett färdigt tema eller skapa en egen färgpalett.',
+    'Show, hide and reorder pages': 'Visa, dölj och ändra ordningen på sidor',
+    'Choose which pages appear in the bottom bar.': 'Välj vilka sidor som visas i det nedre fältet.',
+    'Show and reorder pages': 'Visa och ändra ordningen på sidor',
+    'Drag a handle to move a page. Use arrow keys when a handle is focused.': 'Dra i ett handtag för att flytta en sida. Använd piltangenterna när ett handtag är markerat.',
+    'Navigation items': 'Navigeringsalternativ',
+    'Choose and arrange navigation items': 'Välj och ordna navigeringsalternativ',
+    'Choose items and drag the handles to reorder. Use arrow keys on a focused handle.': 'Välj alternativ och dra i handtagen för att ändra ordning. Använd piltangenterna när ett handtag är markerat.',
     'Customize page colors': 'Anpassa sidans färger',
     'Customize how Nexa Control looks': 'Anpassa hur Nexa Control ser ut',
     'Changes apply immediately and are saved on this device. Themes saved from Custom appear here.': 'Ändringarna tillämpas direkt och sparas på den här enheten. Teman som sparas från Anpassat visas här.',
@@ -96,6 +107,10 @@
     'Text color': 'Textfärg',
     'Accent color': 'Accentfärg',
     'Reset to system colors': 'Återställ systemfärger',
+    'Remove theme': 'Ta bort tema',
+    'Remove theme?': 'Ta bort tema?',
+    'Remove this saved theme?': 'Ta bort det sparade temat?',
+    'Theme removed': 'Temat har tagits bort',
     'Save this palette as a theme': 'Spara färgpaletten som ett tema',
     'Theme name': 'Temanamn',
     'Save as theme': 'Spara som tema',
@@ -270,8 +285,8 @@
       : translations[trimmed];
     if (dictionaryValue) return `${leading}${dictionaryValue}${trailing}`;
     if (language === 'en') return value;
-    let orderMatch = value.match(/^Footer order updated \((\d+)\/(\d+)\)$/);
-    if (orderMatch) return `Sidfotens ordning har ändrats (${orderMatch[1]}/${orderMatch[2]})`;
+    let orderMatch = value.match(/^Navigation order updated \((\d+)\/(\d+)\)$/);
+    if (orderMatch) return `Navigeringens ordning har ändrats (${orderMatch[1]}/${orderMatch[2]})`;
     if (/^\s*\d+ valda(?:\s*)$/.test(value)
       || /^\s*\d+ uttag · \d+ på(?:\s*)$/.test(value)
       || /^\s*\d+ uttag(?:\s*)$/.test(value)

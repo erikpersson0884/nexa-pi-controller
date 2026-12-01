@@ -115,8 +115,16 @@
         <a id="settings-appearance-link" class="settings-link" href="#appearance">
           <span id="settings-appearance-icon" class="settings-link-icon"></span>
           <span class="settings-link-copy">
-            <span class="settings-link-title">Appearance</span>
-            <span class="settings-link-description">Customize page colors</span>
+            <span class="settings-link-title">Color theme</span>
+            <span class="settings-link-description">Choose a preset or create a custom palette</span>
+          </span>
+          <span class="settings-link-chevron" aria-hidden="true"><span class="material-symbols-outlined">chevron_right</span></span>
+        </a>
+        <a id="settings-navigation-link" class="settings-link" href="#navigation">
+          <span id="settings-navigation-icon" class="settings-link-icon"></span>
+          <span class="settings-link-copy">
+            <span class="settings-link-title">Bottom navigation</span>
+            <span class="settings-link-description">Show, hide and reorder pages</span>
           </span>
           <span class="settings-link-chevron" aria-hidden="true"><span class="material-symbols-outlined">chevron_right</span></span>
         </a>
@@ -186,7 +194,6 @@
   </section>
   <section id="appearance-page" hidden>
     <div class="appearance-themes">
-      <h2 id="appearance-theme-heading" class="appearance-section-heading">Color theme</h2>
       <select id="appearance-theme" aria-label="Color theme" hidden>
         <option value="system">System default</option>
         <option value="dark">Dark</option>
@@ -196,7 +203,7 @@
         <option value="sage">Sage &amp; cream</option>
         <option value="custom">Custom</option>
       </select>
-      <div id="appearance-theme-cards" class="appearance-theme-cards" role="group" aria-labelledby="appearance-theme-heading"></div>
+      <div id="appearance-theme-cards" class="appearance-theme-cards" role="group" aria-labelledby="page-title"></div>
       <p class="appearance-description">Changes apply immediately and are saved on this device. Themes saved from Custom appear here.</p>
     </div>
     <div id="custom-colors-panel" class="appearance-panel custom-colors-panel" hidden>
@@ -238,10 +245,13 @@
       </div>
       <button id="appearance-reset" class="secondary" type="button" hidden>Reset to system colors</button>
     </div>
+    <button id="appearance-remove" class="danger" type="button" hidden>Remove theme</button>
+  </section>
+  <section id="navigation-page" hidden>
     <div class="footer-views-panel">
       <fieldset class="appearance-footer-views">
-        <legend class="appearance-section-heading">Footer views</legend>
-        <p class="appearance-description">Choose footer views and drag the handles to reorder. Use arrow keys on a focused handle.</p>
+        <legend class="appearance-section-heading">Show and reorder pages</legend>
+        <p class="appearance-description">Drag a handle to move a page. Use arrow keys when a handle is focused.</p>
         <div id="footer-preview" class="footer-preview" aria-hidden="true"></div>
         <div id="footer-view-options">
           <div class="footer-view-option" data-footer-option="list">
@@ -402,6 +412,19 @@
     <div class="dialog-actions">
       <button class="secondary" type="button" data-close="remove-modal">Cancel</button>
       <button id="confirm-remove" class="danger" type="button">Remove</button>
+    </div>
+  </div>
+</div>
+
+<div id="remove-theme-modal" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="remove-theme-title">
+    <button class="close-button" type="button" data-close="remove-theme-modal" aria-label="Close">×</button>
+    <h2 id="remove-theme-title">Remove theme?</h2>
+    <p class="muted">Remove this saved theme?</p>
+    <p id="remove-theme-name" class="theme-user-name"></p>
+    <div class="dialog-actions">
+      <button id="cancel-remove-theme" class="secondary" type="button" data-close="remove-theme-modal">Cancel</button>
+      <button id="confirm-remove-theme" class="danger" type="button">Remove</button>
     </div>
   </div>
 </div>

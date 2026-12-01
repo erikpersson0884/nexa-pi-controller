@@ -569,7 +569,7 @@ test('settings navigation uses Material Symbols icons', async t => {
   const names = [...document.querySelectorAll('#settings-page .settings-link .material-symbols-outlined')]
     .map(icon => icon.textContent);
   assert.deepEqual(names, [
-    'palette', 'chevron_right', 'schedule', 'chevron_right', 'group', 'chevron_right',
+    'palette', 'chevron_right', 'view_list', 'chevron_right', 'schedule', 'chevron_right', 'group', 'chevron_right',
     'logout', 'chevron_right',
   ]);
   assert.equal(document.querySelector('#open-settings .material-symbols-outlined').textContent, 'settings');
@@ -588,7 +588,9 @@ test('appearance settings apply and save preset and custom palettes', async t =>
   assert.equal(document.getElementById('settings-page').hidden, true);
   assert.equal(document.getElementById('save-custom-theme-panel').hidden, true);
   const reset = document.getElementById('appearance-reset');
+  const remove = document.getElementById('appearance-remove');
   assert.equal(reset.hidden, true);
+  assert.equal(remove.hidden, true);
 
   const theme = document.getElementById('appearance-theme');
   const card = value => document.querySelector(`[data-theme="${value}"]`);
@@ -605,6 +607,8 @@ test('appearance settings apply and save preset and custom palettes', async t =>
 
   card('custom').click();
   assert.equal(reset.hidden, false);
+  assert.equal(remove.hidden, true);
+  assert.equal(document.getElementById('custom-colors-panel').hidden, false);
   const saveThemePanel = document.getElementById('save-custom-theme-panel');
   assert.equal(saveThemePanel.hidden, false);
   assert.equal(saveThemePanel.parentElement.id, 'custom-palette');
@@ -633,12 +637,19 @@ test('appearance settings apply and save preset and custom palettes', async t =>
 
   card(savedThemeOption.value).click();
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '#123456');
-  assert.equal(reset.hidden, false);
+  assert.equal(reset.hidden, true);
+  assert.equal(remove.hidden, false);
+  assert.equal(document.getElementById('custom-colors-panel').hidden, true);
+  assert.equal(remove.parentElement.id, 'appearance-page');
   assert.equal(card(savedThemeOption.value).getAttribute('aria-pressed'), 'true');
 
-  reset.click();
+  remove.click();
+  assert.equal(document.getElementById('remove-theme-modal').hidden, false);
+  document.getElementById('confirm-remove-theme').click();
   assert.equal(theme.value, 'system');
   assert.equal(reset.hidden, true);
+  assert.equal(remove.hidden, true);
+  assert.equal(card(savedThemeOption.value), null);
   assert.equal(saveThemePanel.hidden, true);
   assert.equal(document.documentElement.style.getPropertyValue('--bg'), '');
   assert.equal(document.body.style.backgroundImage, '');
@@ -646,16 +657,168 @@ test('appearance settings apply and save preset and custom palettes', async t =>
   assert.equal(document.getElementById('settings-page').hidden, false);
 });
 
-test('reset visibility follows the persisted selected theme', async t => {
+test('theme and bottom navigation open as separate settings pages', async t => {
+  const {window, document} = await setup(t, {view: 'grid'});
+  document.getElementById('open-settings').click();
+  document.getElementById('settings-appearance-link').click();
+  assert.equal(window.location.hash, '#appearance');
+  assert.equal(document.getElementById('page-title').textContent, 'Color theme');
+  assert.equal(document.getElementById('summary').textContent, 'Choose a preset or create your own palette.');
+  assert.equal(document.getElementById('appearance-page').hidden, false);
+  assert.equal(document.querySelector('.appearance-themes h2'), null);
+  assert.equal(document.getElementById('appearance-theme-cards').getAttribute('aria-labelledby'), 'page-title');
+  assert.equal(document.getElementById('navigation-page').hidden, true);
+  assert.equal(document.getElementById('appearance-settings-back').hidden, false);
+  document.getElementById('appearance-settings-back').click();
+  assert.equal(document.getElementById('settings-page').hidden, false);
+  document.getElementById('settings-navigation-link').click();
+  assert.equal(window.location.hash, '#navigation');
+  assert.equal(document.getElementById('page-title').textContent, 'Bottom navigation');
+  assert.equal(document.getElementById('summary').textContent, 'Choose which pages appear in the bottom bar.');
+  assert.equal(document.getElementById('appearance-page').hidden, true);
+  assert.equal(document.getElementById('navigation-page').hidden, false);
+  assert.equal(document.getElementById('outlet-list').hidden, true);
+  assert.equal(document.getElementById('open-settings').getAttribute('aria-pressed'), 'true');
+  document.querySelector('[data-view="grid"]').click();
+  assert.equal(document.getElementById('navigation-page').hidden, true);
+  assert.equal(document.getElementById('outlet-list').hidden, false);
+
+  const reloaded = await setup(t, {hash: '#navigation', footerViews: ['tools']});
+  assert.equal(reloaded.document.getElementById('navigation-page').hidden, false);
+  assert.equal(reloaded.document.getElementById('footer-view-tools').checked, true);
+  reloaded.document.getElementById('appearance-settings-back').click();
+  assert.equal(reloaded.document.getElementById('settings-page').hidden, false);
+  assert.equal(reloaded.window.location.hash, '#settings');
+  const oldLink = await setup(t, {hash: '#appearance'});
+  assert.equal(oldLink.document.getElementById('appearance-page').hidden, false);
+});
+
+test('theme and bottom navigation labels are translated', async t => {
+  const {document} = await setup(t, {language: 'sv'});
+  document.getElementById('open-settings').click();
+  await settle();
+  assert.equal(document.querySelector('#settings-appearance-link .settings-link-title').textContent, 'Färgtema');
+  assert.equal(document.querySelector('#settings-navigation-link .settings-link-title').textContent,
+    'Nedre navigeringsfält');
+  document.getElementById('settings-appearance-link').click();
+  await settle();
+  assert.equal(document.getElementById('page-title').textContent, 'Färgtema');
+  assert.equal(document.getElementById('summary').textContent,
+    'Välj ett färdigt tema eller skapa en egen färgpalett.');
+  document.getElementById('appearance-settings-back').click();
+  document.getElementById('settings-navigation-link').click();
+  await settle();
+  assert.equal(document.getElementById('page-title').textContent, 'Nedre navigeringsfält');
+  assert.equal(document.querySelector('#navigation-page legend').textContent, 'Visa och ändra ordningen på sidor');
+});
+
+test('reset and remove visibility follow the persisted selected theme', async t => {
   const custom = await setup(t, {appearance: {theme: 'custom'}});
   assert.equal(custom.document.getElementById('appearance-reset').hidden, false);
+  assert.equal(custom.document.getElementById('appearance-remove').hidden, true);
   const saved = await setup(t, {appearance: {
     theme: 'saved:mine',
     savedThemes: [{id: 'mine', name: 'Mine', palette: {background: '#123456'}}],
   }});
-  assert.equal(saved.document.getElementById('appearance-reset').hidden, false);
+  assert.equal(saved.document.getElementById('appearance-reset').hidden, true);
+  assert.equal(saved.document.getElementById('appearance-remove').hidden, false);
   const preset = await setup(t, {appearance: {theme: 'dark', customEdited: true}});
   assert.equal(preset.document.getElementById('appearance-reset').hidden, true);
+  assert.equal(preset.document.getElementById('appearance-remove').hidden, true);
+});
+
+test('removing a saved theme confirms and preserves other palettes across reloads', async t => {
+  const appearance = {
+    theme: 'saved:mine', customEdited: true,
+    custom: {background: '#123456', cards: '#abcdef', text: '#112233', accent: '#aabbcc'},
+    savedThemes: [
+      {id: 'mine', name: 'Mine', palette: {background: '#654321'}},
+      {id: 'other', name: 'Other', palette: {background: '#111111'}},
+    ],
+  };
+  const {window, document} = await setup(t, {appearance, language: 'sv', hash: '#appearance'});
+  const remove = document.getElementById('appearance-remove');
+  window.confirm = () => { throw new Error('native confirmation should not be used'); };
+  remove.click();
+  const modal = document.getElementById('remove-theme-modal');
+  assert.equal(modal.hidden, false);
+  assert.equal(document.getElementById('remove-theme-title').textContent, 'Ta bort tema?');
+  assert.equal(document.getElementById('remove-theme-name').textContent, 'Mine');
+  assert.equal(document.activeElement.id, 'cancel-remove-theme');
+  document.getElementById('cancel-remove-theme').click();
+  assert.equal(modal.hidden, true);
+  assert.equal(document.activeElement, remove);
+  assert.ok(document.querySelector('[data-theme="saved:mine"]'));
+  assert.equal(JSON.parse(window.localStorage.getItem('nexa-appearance')).theme, 'saved:mine');
+
+  remove.click();
+  document.getElementById('confirm-remove-theme').click();
+  assert.equal(modal.hidden, true);
+  const stored = JSON.parse(window.localStorage.getItem('nexa-appearance'));
+  assert.equal(stored.theme, 'system');
+  assert.deepEqual(stored.savedThemes.map(item => item.id), ['other']);
+  assert.equal(stored.custom.background, '#123456');
+  assert.equal(stored.customEdited, true);
+  assert.equal(document.activeElement.dataset.theme, 'system');
+  const reloaded = await setup(t, {appearance: stored});
+  assert.equal(reloaded.document.querySelector('[data-theme="saved:mine"]'), null);
+  assert.ok(reloaded.document.querySelector('[data-theme="saved:other"]'));
+  reloaded.document.querySelector('[data-theme="custom"]').click();
+  assert.equal(reloaded.document.getElementById('appearance-background').value, '#123456');
+});
+
+test('resetting the Custom editor keeps saved themes', async t => {
+  const {window, document} = await setup(t, {appearance: {
+    theme: 'custom', customEdited: true,
+    custom: {background: '#123456'},
+    savedThemes: [{id: 'mine', name: 'Mine', palette: {background: '#123456'}}],
+  }});
+  document.getElementById('appearance-reset').click();
+  const stored = JSON.parse(window.localStorage.getItem('nexa-appearance'));
+  assert.equal(stored.theme, 'system');
+  assert.equal(stored.customEdited, false);
+  assert.deepEqual(stored.savedThemes.map(item => item.id), ['mine']);
+});
+
+test('removing a theme reports storage failure without changing the selection', async t => {
+  const {window, document} = await setup(t, {appearance: {
+    theme: 'saved:mine',
+    savedThemes: [{id: 'mine', name: 'Mine', palette: {background: '#123456'}}],
+  }});
+  window.Storage.prototype.setItem = () => { throw new Error('denied'); };
+  document.getElementById('appearance-remove').click();
+  document.getElementById('confirm-remove-theme').click();
+  assert.equal(document.getElementById('remove-theme-modal').hidden, false);
+  assert.equal(document.querySelector('[data-theme="saved:mine"]').getAttribute('aria-pressed'), 'true');
+  assert.match(document.getElementById('toast').textContent, /Could not save appearance: denied/);
+});
+
+test('theme removal dialog closes on Escape without removing the theme', async t => {
+  const {window, document} = await setup(t, {hash: '#appearance', appearance: {
+    theme: 'saved:mine',
+    savedThemes: [{id: 'mine', name: 'Mine', palette: {background: '#123456'}}],
+  }});
+  document.getElementById('appearance-remove').click();
+  document.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  assert.equal(document.getElementById('remove-theme-modal').hidden, true);
+  assert.equal(document.activeElement.id, 'appearance-remove');
+  assert.ok(document.querySelector('[data-theme="saved:mine"]'));
+});
+
+test('theme removal confirms the originally selected theme if selection changes', async t => {
+  const {window, document} = await setup(t, {hash: '#appearance', appearance: {
+    theme: 'saved:mine',
+    savedThemes: [
+      {id: 'mine', name: 'Mine', palette: {background: '#123456'}},
+      {id: 'other', name: 'Other', palette: {background: '#654321'}},
+    ],
+  }});
+  document.getElementById('appearance-remove').click();
+  document.querySelector('[data-theme="saved:other"]').click();
+  document.getElementById('confirm-remove-theme').click();
+  const stored = JSON.parse(window.localStorage.getItem('nexa-appearance'));
+  assert.equal(stored.theme, 'saved:other');
+  assert.deepEqual(stored.savedThemes.map(theme => theme.id), ['other']);
 });
 
 test('sage controls and surfaces meet contrast requirements', async t => {
@@ -758,13 +921,13 @@ test('account pages automatically apply the saved custom palette', t => {
   }
 });
 
-test('appearance settings control and persist visible footer views', async t => {
+test('bottom navigation settings control and persist visible views', async t => {
   const {window, document} = await setup(t, {view: 'grid'});
   const footerButtons = [...document.querySelectorAll('[data-view]')];
   assert.deepEqual(footerButtons.map(button => button.hidden), [false, false, false]);
 
   document.getElementById('open-settings').click();
-  document.getElementById('settings-appearance-link').click();
+  document.getElementById('settings-navigation-link').click();
   const grid = document.getElementById('footer-view-grid');
   grid.checked = false;
   grid.dispatchEvent(new window.Event('change', {bubbles: true}));
@@ -772,7 +935,7 @@ test('appearance settings control and persist visible footer views', async t => 
   assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-views')), ['list', 'map']);
   assert.equal(document.querySelector('[data-view="grid"]').hidden, true);
   assert.equal(window.localStorage.getItem('nexa-view'), 'list');
-  assert.equal(document.getElementById('appearance-page').hidden, false);
+  assert.equal(document.getElementById('navigation-page').hidden, false);
 
   const reloaded = await setup(t, {
     view: window.localStorage.getItem('nexa-view'),
@@ -797,7 +960,7 @@ test('timers can be toggled in the footer and open the existing timers page', as
   assert.equal(button.hidden, true);
   assert.equal(toggle.checked, false);
   document.getElementById('open-settings').click();
-  document.getElementById('settings-appearance-link').click();
+  document.getElementById('settings-navigation-link').click();
   toggle.checked = true;
   toggle.dispatchEvent(new window.Event('change', {bubbles: true}));
   assert.deepEqual(JSON.parse(window.localStorage.getItem('nexa-footer-views')),
@@ -822,7 +985,7 @@ test('timers can be toggled in the footer and open the existing timers page', as
   assert.equal(reloaded.document.getElementById('open-timers').getAttribute('aria-pressed'), 'true');
 
   reloaded.document.getElementById('open-settings').click();
-  reloaded.document.getElementById('settings-appearance-link').click();
+  reloaded.document.getElementById('settings-navigation-link').click();
   const reloadedToggle = reloaded.document.getElementById('footer-view-timers');
   reloadedToggle.checked = false;
   reloadedToggle.dispatchEvent(new reloaded.window.Event('change', {bubbles: true}));
@@ -836,7 +999,7 @@ test('timers can be toggled in the footer and open the existing timers page', as
 test('timers can be the only optional footer destination', async t => {
   const {window, document} = await setup(t, {view: 'map', footerViews: ['timers']});
   document.getElementById('open-settings').click();
-  document.getElementById('settings-appearance-link').click();
+  document.getElementById('settings-navigation-link').click();
   const list = document.getElementById('footer-view-list');
   list.checked = true;
   list.dispatchEvent(new window.Event('change', {bubbles: true}));
@@ -859,7 +1022,7 @@ test('footer views can be reordered and retain their positions when hidden or re
   const move = (view, key) => option(view).querySelector('.footer-order-handle')
     .dispatchEvent(new window.KeyboardEvent('keydown', {key, bubbles: true}));
   document.getElementById('open-settings').click();
-  document.getElementById('settings-appearance-link').click();
+  document.getElementById('settings-navigation-link').click();
   move('list', 'ArrowUp');
   assert.deepEqual(optionOrder(), ['list', 'grid', 'map', 'timers', 'tools', 'settings']);
 
@@ -985,7 +1148,7 @@ test('tools can be enabled in the footer and opens the receiver page', async t =
   const button = document.getElementById('open-tools');
   assert.equal(button.hidden, true);
   document.getElementById('open-settings').click();
-  document.getElementById('settings-appearance-link').click();
+  document.getElementById('settings-navigation-link').click();
   const toggle = document.getElementById('footer-view-tools');
   assert.equal(toggle.checked, false);
   toggle.checked = true;
@@ -996,7 +1159,7 @@ test('tools can be enabled in the footer and opens the receiver page', async t =
   button.click();
   assert.equal(window.location.hash, '#tools');
   assert.equal(document.getElementById('tools-page').hidden, false);
-  assert.equal(document.getElementById('appearance-page').hidden, true);
+  assert.equal(document.getElementById('navigation-page').hidden, true);
   assert.equal(document.getElementById('outlet-list').hidden, true);
   assert.equal(document.getElementById('page-title').textContent, 'Tools');
   assert.equal(button.getAttribute('aria-pressed'), 'true');
@@ -1017,7 +1180,7 @@ test('tools can be the only optional footer destination', async t => {
   const {window, document} = await setup(t, {view: 'map', footerViews: ['tools']});
   assert.equal(document.getElementById('open-tools').hidden, false);
   document.getElementById('open-settings').click();
-  document.getElementById('settings-appearance-link').click();
+  document.getElementById('settings-navigation-link').click();
   const list = document.getElementById('footer-view-list');
   list.checked = true;
   list.dispatchEvent(new window.Event('change', {bubbles: true}));
