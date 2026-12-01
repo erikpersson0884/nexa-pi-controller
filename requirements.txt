@@ -3,6 +3,7 @@ Flask-WTF
 python-dotenv
 lgpio
 gunicorn
+paho-mqtt>=2,<3
 
 # Test and coverage tooling
 coverage

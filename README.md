@@ -215,6 +215,27 @@ Create a `.env` file in the project directory for required secrets and local ove
 | `API_KEY` | unset | Optional shared Bearer token for API access; unset disables API-key access |
 | `COOKIE_SECURE` | `false` | Set to `true` when the app is served over HTTPS |
 | `SESSION_LIFETIME_DAYS` | `7` | How many days a login stays valid after your last activity |
+| `MQTT_ENABLED` | `false` | Enable the Home Assistant MQTT bridge |
+| `MQTT_HOST` | `localhost` | MQTT broker hostname or IP address |
+| `MQTT_PORT` | `1883` | MQTT broker port |
+| `MQTT_USER` | unset | Optional broker username |
+| `MQTT_PASSWORD` | unset | Optional broker password |
+
+### Home Assistant
+
+Enable the MQTT integration and discovery in Home Assistant, then set
+`MQTT_ENABLED=true` and the broker connection settings above. Each configured
+outlet appears as a switch under **Nexa Controller**. The app reconnects and
+republishes discovery and known states after broker disconnection; outlets
+without a known state remain unknown until switched or observed. Renumbering
+an outlet removes its old switch and creates a new one.
+
+The bridge uses the fixed `nexa/` and `homeassistant/switch/nexa_*/` topics;
+run only one Nexa controller per broker with these topics. MQTT commands can
+operate outlets without web authentication, so restrict broker access and topic
+permissions to trusted clients. Connections are unencrypted: use a trusted
+network or an encrypted tunnel. In Docker, `localhost` means the container, not
+the host; set `MQTT_HOST` to a broker address reachable from the container.
 
 ### User accounts
 

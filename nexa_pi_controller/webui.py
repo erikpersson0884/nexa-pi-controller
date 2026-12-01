@@ -87,9 +87,67 @@ state_lock = threading.Lock()
 last_fired = {}   # schedule id -> "YYYY-MM-DD HH:MM" (prevents double firing)
 last_sent = {}
 receiver_listener = None
+mqtt_bridge = None
 receiver_log = deque(maxlen=50)
 services_lock = threading.Lock()
 services_started = False
+
+
+def mqtt_notify(method, *args):
+    if mqtt_bridge is not None:
+        try:
+            getattr(mqtt_bridge, method)(*args)
+        except Exception:
+            logger.exception("MQTT %s failed", method)
+
+
+def sync_mqtt(bridge):
+    with state_lock:
+        devices = {device["unit"]: device for device in configured_devices}
+        for unit in range(16):
+            if unit in devices:
+                bridge.publish_device(devices[unit])
+                bridge.publish_state(unit, state.get(unit))
+            else:
+                bridge.remove_device(unit)
+
+
+def mqtt_command(unit, on):
+    with state_lock:
+        if not valid_unit(unit):
+            logger.warning("Ignoring MQTT command for unknown outlet %s", unit)
+            return
+        _apply_locked(unit, on)
+
+
+def start_mqtt():
+    global mqtt_bridge
+    if not config.MQTT_ENABLED or mqtt_bridge is not None:
+        return
+    try:
+        from .mqtt import MqttBridge
+
+        mqtt_bridge = MqttBridge(
+            config.MQTT_HOST, config.MQTT_PORT, config.MQTT_USER,
+            config.MQTT_PASSWORD, sync_mqtt, mqtt_command,
+        )
+        mqtt_bridge.start()
+    except Exception:
+        logger.exception("MQTT unavailable; continuing without it")
+        mqtt_bridge = None
+        return
+    atexit.register(stop_mqtt)
+
+
+def stop_mqtt():
+    global mqtt_bridge
+    if mqtt_bridge is not None:
+        bridge, mqtt_bridge = mqtt_bridge, None
+        try:
+            bridge.stop()
+        except Exception:
+            logger.exception("Could not stop MQTT bridge")
+
 
 def save_state(st):
     storage.save_state(st)
@@ -103,11 +161,16 @@ def transmit(on, unit, group=0):
     return radio.transmit(on, unit, group)
 
 
-def apply(unit, on):
-    with state_lock:
-        result = radio.apply(unit, on, state, save_state, transmit)
+def _apply_locked(unit, on):
+    result = radio.apply(unit, on, state, save_state, transmit)
+    mqtt_notify("publish_state", unit, on)
     last_sent[unit] = datetime.now().strftime("%H:%M")
     return result
+
+
+def apply(unit, on):
+    with state_lock:
+        return _apply_locked(unit, on)
 
 
 def receive_command(remote, group, on, unit):
@@ -126,13 +189,15 @@ def receive_command(remote, group, on, unit):
             [device["unit"] for device in configured_devices]
             if group else [unit]
         )
-        changed = False
+        changed = []
         for received_unit in units:
             if valid_unit(received_unit) and state.get(received_unit) != on:
                 state[received_unit] = on
-                changed = True
+                changed.append(received_unit)
         if changed:
             save_state(state)
+            for received_unit in changed:
+                mqtt_notify("publish_state", received_unit, on)
     target = "ALL units" if group else f"unit {unit}"
     logger.info(
         "remote %s  %s  %s",
@@ -177,6 +242,7 @@ def start_background_services():
     threading.Thread(target=scheduler, name="nexa-scheduler", daemon=True).start()
     start_receiver()
     atexit.register(stop_receiver)
+    start_mqtt()
 
 
 def scheduler():
@@ -676,22 +742,27 @@ def rename_device(unit):
         return jsonify(error="unit must be an integer between 0 and 15"), 400
     if new_unit != unit and any(d["unit"] == new_unit for d in configured_devices):
         return jsonify(error="That outlet number is already in use"), 409
-    device["name"] = name.strip()
-    if new_unit != unit:
-        device["unit"] = new_unit
-        if unit in state:
-            state[new_unit] = state.pop(unit)
-        if unit in last_sent:
-            last_sent[new_unit] = last_sent.pop(unit)
-        for collection in ("schedules", "countdowns"):
-            for timer in timers[collection]:
-                timer["units"] = [new_unit if u == unit else u for u in timer["units"]]
-        for room in configured_rooms:
-            room["units"] = [new_unit if u == unit else u for u in room["units"]]
-        storage.save_map(configured_floors, configured_rooms)
-    save_devices(configured_devices)
-    save_state(state)
-    save_timers()
+    with state_lock:
+        device["name"] = name.strip()
+        if new_unit != unit:
+            device["unit"] = new_unit
+            if unit in state:
+                state[new_unit] = state.pop(unit)
+            if unit in last_sent:
+                last_sent[new_unit] = last_sent.pop(unit)
+            for collection in ("schedules", "countdowns"):
+                for timer in timers[collection]:
+                    timer["units"] = [new_unit if u == unit else u for u in timer["units"]]
+            for room in configured_rooms:
+                room["units"] = [new_unit if u == unit else u for u in room["units"]]
+            storage.save_map(configured_floors, configured_rooms)
+        save_devices(configured_devices)
+        save_state(state)
+        save_timers()
+        if new_unit != unit:
+            mqtt_notify("remove_device", unit)
+        mqtt_notify("publish_device", device)
+        mqtt_notify("publish_state", new_unit, state.get(new_unit))
     return jsonify(ok=True)
 
 
@@ -699,13 +770,15 @@ def rename_device(unit):
 def remove_device(unit):
     if not valid_unit(unit):
         return jsonify(error="Unknown outlet"), 404
-    configured_devices[:] = [d for d in configured_devices if d["unit"] != unit]
-    state.pop(unit, None)
-    for room in configured_rooms:
-        room["units"] = [u for u in room["units"] if u != unit]
-    storage.save_map(configured_floors, configured_rooms)
-    save_devices(configured_devices)
-    save_state(state)
+    with state_lock:
+        configured_devices[:] = [d for d in configured_devices if d["unit"] != unit]
+        state.pop(unit, None)
+        for room in configured_rooms:
+            room["units"] = [u for u in room["units"] if u != unit]
+        storage.save_map(configured_floors, configured_rooms)
+        save_devices(configured_devices)
+        save_state(state)
+        mqtt_notify("remove_device", unit)
     with timer_lock:
         for collection in ("countdowns", "schedules"):
             remaining = []
@@ -750,12 +823,16 @@ def pair():
     else:
         unit = requested_unit
     try:
-        transmit(True, unit)
-        configured_devices.append({"unit": unit, "name": name.strip()})
-        save_devices(configured_devices)
-        state[unit] = True
-        last_sent[unit] = datetime.now().strftime("%H:%M")
-        save_state(state)
+        with state_lock:
+            transmit(True, unit)
+            device = {"unit": unit, "name": name.strip()}
+            configured_devices.append(device)
+            save_devices(configured_devices)
+            state[unit] = True
+            last_sent[unit] = datetime.now().strftime("%H:%M")
+            save_state(state)
+            mqtt_notify("publish_device", device)
+            mqtt_notify("publish_state", unit, True)
     except Exception as e:
         return jsonify(error=str(e)), 500
     return jsonify(ok=True, unit=unit)

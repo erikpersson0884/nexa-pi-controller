@@ -21,6 +21,11 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 SESSION_LIFETIME_DAYS = float(os.getenv("SESSION_LIFETIME_DAYS", 7))
 PORT = int(os.getenv("PORT", 8080))
 HOST = os.getenv("HOST", "127.0.0.1")
+MQTT_ENABLED = os.getenv("MQTT_ENABLED", "false").lower() == "true"
+MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
+MQTT_PORT = os.getenv("MQTT_PORT", "1883")
+MQTT_USER = os.getenv("MQTT_USER")
+MQTT_PASSWORD = os.getenv("MQTT_PASSWORD")
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.getenv("DATA_DIR", os.path.join(PROJECT_DIR, "data"))

@@ -1008,6 +1008,88 @@ class WebUiTestCase(unittest.TestCase):
         self.assertEqual(webui.state[1], False)
         save_state.assert_called_once_with(webui.state)
 
+    def test_mqtt_state_updates_cover_switches_receiver_and_commands(self):
+        bridge = Mock()
+        webui.configured_devices.append({"unit": 1, "name": "Second"})
+        with patch.object(webui, "mqtt_bridge", bridge), \
+                patch.object(webui, "transmit") as transmit, \
+                patch.object(webui, "save_state"), \
+                patch.object(webui.time, "sleep"):
+            self.assertEqual(self.client.post("/api/0/on").status_code, 200)
+            self.assertEqual(self.client.post("/api/all/off").status_code, 200)
+            webui.receive_command(123, True, True, 0)
+            webui.mqtt_command(0, False)
+            webui.mqtt_command(9, True)
+        self.assertEqual(transmit.call_args_list, [
+            call(True, 0), call(False, 0), call(False, 1), call(False, 0),
+        ])
+        self.assertEqual(bridge.publish_state.call_args_list, [
+            call(0, True), call(0, False), call(1, False),
+            call(0, True), call(1, True), call(0, False),
+        ])
+
+    def test_mqtt_discovery_tracks_pair_rename_renumber_and_delete(self):
+        bridge = Mock()
+        with patch.object(webui, "mqtt_bridge", bridge), \
+                patch.object(webui, "transmit"), \
+                patch.object(webui, "save_devices"), \
+                patch.object(webui, "save_state"), \
+                patch.object(webui, "save_timers"), \
+                patch.object(webui.storage, "save_map"):
+            self.assertEqual(self.client.post("/api/pair", json={"name": "New"}).status_code, 200)
+            self.assertEqual(self.client.patch("/api/devices/1", json={"name": "Renamed"}).status_code, 200)
+            self.assertEqual(self.client.patch("/api/devices/1", json={"name": "Moved", "unit": 2}).status_code, 200)
+            self.assertEqual(self.client.delete("/api/devices/2").status_code, 200)
+        self.assertEqual(bridge.remove_device.call_args_list, [call(1), call(2)])
+        self.assertEqual(bridge.publish_device.call_count, 3)
+        self.assertEqual(bridge.publish_state.call_args_list, [
+            call(1, True), call(1, True), call(2, True),
+        ])
+
+    def test_mqtt_reconnect_reconciles_missing_and_unknown_outlets(self):
+        bridge = Mock()
+        webui.configured_devices.append({"unit": 3, "name": "Known"})
+        webui.state[3] = False
+        webui.sync_mqtt(bridge)
+        self.assertEqual(bridge.publish_state.call_args_list, [call(0, None), call(3, False)])
+        self.assertEqual(bridge.remove_device.call_count, 14)
+        bridge.remove_device.assert_any_call(1)
+
+    def test_mqtt_errors_do_not_fail_switching(self):
+        bridge = Mock()
+        bridge.publish_state.side_effect = RuntimeError("broker failure")
+        with patch.object(webui, "mqtt_bridge", bridge), \
+                patch.object(webui, "transmit") as transmit, \
+                patch.object(webui, "save_state"), \
+                self.assertLogs(webui.logger, level="ERROR"):
+            response = self.client.post("/api/0/on")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(webui.state[0])
+        transmit.assert_called_once_with(True, 0)
+
+    def test_mqtt_room_switch_publishes_all_states(self):
+        bridge = Mock()
+        webui.configured_devices.append({"unit": 1, "name": "Second"})
+        rooms = [{"id": "room", "units": [0, 1]}]
+        with patch.object(webui, "mqtt_bridge", bridge), \
+                patch.object(webui, "configured_rooms", rooms), \
+                patch.object(webui, "transmit"), \
+                patch.object(webui, "save_state"), \
+                patch.object(webui.time, "sleep"):
+            self.assertEqual(self.client.post("/api/rooms/room/on").status_code, 200)
+        self.assertEqual(bridge.publish_state.call_args_list, [call(0, True), call(1, True)])
+
+    def test_mqtt_disabled_and_startup_failure_do_not_start_bridge(self):
+        with patch.object(webui.config, "MQTT_ENABLED", False), \
+                patch("nexa_pi_controller.mqtt.MqttBridge") as bridge:
+            webui.start_mqtt()
+            bridge.assert_not_called()
+        with patch.object(webui.config, "MQTT_ENABLED", True), \
+                patch("nexa_pi_controller.mqtt.MqttBridge", side_effect=ValueError("bad port")), \
+                self.assertLogs(webui.logger, level="ERROR"):
+            webui.start_mqtt()
+        self.assertIsNone(webui.mqtt_bridge)
+
     def test_receiver_log_page_shows_received_commands_newest_first(self):
         with patch.object(webui, "receiver_log", deque(maxlen=50)), \
                 patch.object(webui, "save_state"):
