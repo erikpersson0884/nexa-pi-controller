@@ -250,7 +250,6 @@
     'Inactive': 'Inaktiv',
     'You': 'Du',
     'Admin': 'Administratör',
-    'Change password': 'Byt lösenord',
     'Reset password': 'Återställ lösenord',
     'Activate account': 'Aktivera konto',
     'Deactivate account': 'Inaktivera konto',
@@ -279,7 +278,12 @@
   function translateValue(value, language) {
     const trimmed = value.trim();
     const leading = value.match(/^\s*/)?.[0] || '';
-    const trailing = value.match(/\s*$/)?.[0] || '';
+    const trailing = value.slice(value.trimEnd().length);
+    // Keep a whitespace-only argument matchable without backtracking over trailing whitespace.
+    const blankArgument = trailing[0] === ' ' && trailing.length > 1
+      && !/[\r\n\u2028\u2029]/.test(trailing[1]);
+    const dynamicValue = trimmed + (blankArgument ? trailing.slice(0, 2) : '');
+    const dynamicTrailing = blankArgument ? trailing.slice(2) : trailing;
     const dictionaryValue = language === 'en'
       ? reverseTranslations.get(trimmed)
       : translations[trimmed];
@@ -290,11 +294,11 @@
     if (/^\s*\d+ valda(?:\s*)$/.test(value)
       || /^\s*\d+ uttag · \d+ på(?:\s*)$/.test(value)
       || /^\s*\d+ uttag(?:\s*)$/.test(value)
-      || /^\s*Slås (?:på|av)(?: om .+| · .+)?(?:\s*)$/.test(value)
-      || /^\s*(?:På|Av|Okänd) · senast skickat(?:\s+.+)?(?:\s*)$/.test(value)
+      || /^Slås (?:på|av)(?: om .+| · .+)?$/.test(dynamicValue)
+      || /^(?:På|Av|Okänd) · senast skickat(?:\s+\S.*)?$/.test(trimmed)
       || /^\s*Ta bort .+ och alla tillhörande timers\?(?:\s*)$/.test(value)
-      || /^\s*Alternativ för .+(?:\s*)$/.test(value)
-      || /^\s*(?:Slå på|Stäng av) .+(?:\s*)$/.test(value)
+      || /^Alternativ för .+$/.test(dynamicValue)
+      || /^(?:Slå på|Stäng av) .+$/.test(dynamicValue)
       || /^\s*Enhet \d+(?:\s*)$/.test(value)
       || /^\s*Ta bort .+ och alla dess rum\?(?:\s*)$/.test(value)) return value;
     let match = value.match(/^(\s*)(\d+) outlet(s?) · (\d+) on(\s*)$/);
@@ -315,38 +319,38 @@
     if (match) return `${match[1]}${match[2]} min${match[3]}`;
     match = value.match(/^(\s*)(\d+) h (\d+) min(\s*)$/);
     if (match) return `${match[1]}${match[2]} tim ${match[3]} min${match[4]}`;
-    match = value.match(/^(\s*)Turns (on|off) in (.+?)(\s*)$/);
-    if (match) return `${match[1]}Slås ${match[2] === 'on' ? 'på' : 'av'} om ${match[3]}${match[4]}`;
-    match = value.match(/^(\s*)Slås (på|av) om (.+?)(\s*)$/);
-    if (match) return `${match[1]}Turns ${match[2] === 'på' ? 'on' : 'off'} in ${match[3]}${match[4]}`;
-    match = value.match(/^(\s*)Turns (on|off) · (.+?)(\s*)$/);
-    if (match) return `${match[1]}Slås ${match[2] === 'on' ? 'på' : 'av'} · ${translateValue(match[3], 'sv').toLowerCase()}${match[4]}`;
-    match = value.match(/^(\s*)Slås (på|av) · (.+?)(\s*)$/);
-    if (match) return `${match[1]}Turns ${match[2] === 'på' ? 'on' : 'off'} · ${translateValue(match[3], 'en').toLowerCase()}${match[4]}`;
+    match = dynamicValue.match(/^Turns (on|off) in (.+)$/);
+    if (match) return `${leading}Slås ${match[1] === 'on' ? 'på' : 'av'} om ${match[2]}${dynamicTrailing}`;
+    match = dynamicValue.match(/^Slås (på|av) om (.+)$/);
+    if (match) return `${leading}Turns ${match[1] === 'på' ? 'on' : 'off'} in ${match[2]}${dynamicTrailing}`;
+    match = dynamicValue.match(/^Turns (on|off) · (.+)$/);
+    if (match) return `${leading}Slås ${match[1] === 'on' ? 'på' : 'av'} · ${translateValue(match[2], 'sv').toLowerCase()}${dynamicTrailing}`;
+    match = dynamicValue.match(/^Slås (på|av) · (.+)$/);
+    if (match) return `${leading}Turns ${match[1] === 'på' ? 'on' : 'off'} · ${translateValue(match[2], 'en').toLowerCase()}${dynamicTrailing}`;
     match = value.match(/^(\s*)(\d+)\/(\d+) on(\s*)$/);
     if (match) return `${match[1]}${match[2]}/${match[3]} på${match[4]}`;
     match = value.match(/^(\s*)(\d+)\/(\d+) på(\s*)$/);
     if (match) return `${match[1]}${match[2]}/${match[3]} on${match[4]}`;
-    match = value.match(/^(\s*)last sent(\s+.+)?(\s*)$/);
-    if (match) return `${match[1]}senast skickat${match[2] || ''}${match[3]}`;
-    match = value.match(/^(\s*)senast skickat(\s+.+)?(\s*)$/);
-    if (match) return `${match[1]}last sent${match[2] || ''}${match[3]}`;
-    match = value.match(/^(\s*)(On|Off|Unknown) · last sent(\s+.+)?(\s*)$/);
-    if (match) return `${match[1]}${match[2] === 'On' ? 'På' : match[2] === 'Off' ? 'Av' : 'Okänd'} · senast skickat${match[3] || ''}${match[4]}`;
-    match = value.match(/^(\s*)(På|Av|Okänd) · senast skickat(\s+.+)?(\s*)$/);
-    if (match) return `${match[1]}${match[2] === 'På' ? 'On' : match[2] === 'Av' ? 'Off' : 'Unknown'} · last sent${match[3] || ''}${match[4]}`;
+    match = trimmed.match(/^last sent(\s+\S.*)?$/);
+    if (match) return `${leading}senast skickat${match[1] || ''}${trailing}`;
+    match = trimmed.match(/^senast skickat(\s+\S.*)?$/);
+    if (match) return `${leading}last sent${match[1] || ''}${trailing}`;
+    match = trimmed.match(/^(On|Off|Unknown) · last sent(\s+\S.*)?$/);
+    if (match) return `${leading}${match[1] === 'On' ? 'På' : match[1] === 'Off' ? 'Av' : 'Okänd'} · senast skickat${match[2] || ''}${trailing}`;
+    match = trimmed.match(/^(På|Av|Okänd) · senast skickat(\s+\S.*)?$/);
+    if (match) return `${leading}${match[1] === 'På' ? 'On' : match[1] === 'Av' ? 'Off' : 'Unknown'} · last sent${match[2] || ''}${trailing}`;
     match = value.match(/^(\s*)Remove (.+) and all of its timers\?(\s*)$/);
     if (match) return `${match[1]}Ta bort ${match[2]} och alla tillhörande timers?${match[3]}`;
     match = value.match(/^(\s*)Ta bort (.+) och alla tillhörande timers\?(\s*)$/);
     if (match) return `${match[1]}Remove ${match[2]} and all of its timers?${match[3]}`;
-    match = value.match(/^(\s*)Options for (.+)(\s*)$/);
-    if (match) return `${match[1]}Alternativ för ${match[2]}${match[3]}`;
-    match = value.match(/^(\s*)Alternativ för (.+)(\s*)$/);
-    if (match) return `${match[1]}Options for ${match[2]}${match[3]}`;
-    match = value.match(/^(\s*)Turn (on|off) (.+)(\s*)$/);
-    if (match) return `${match[1]}${match[2] === 'on' ? 'Slå på' : 'Stäng av'} ${match[3]}${match[4]}`;
-    match = value.match(/^(\s*)(Slå på|Stäng av) (.+)(\s*)$/);
-    if (match) return `${match[1]}Turn ${match[2] === 'Slå på' ? 'on' : 'off'} ${match[3]}${match[4]}`;
+    match = dynamicValue.match(/^Options for (.+)$/);
+    if (match) return `${leading}Alternativ för ${match[1]}${dynamicTrailing}`;
+    match = dynamicValue.match(/^Alternativ för (.+)$/);
+    if (match) return `${leading}Options for ${match[1]}${dynamicTrailing}`;
+    match = dynamicValue.match(/^Turn (on|off) (.+)$/);
+    if (match) return `${leading}${match[1] === 'on' ? 'Slå på' : 'Stäng av'} ${match[2]}${dynamicTrailing}`;
+    match = dynamicValue.match(/^(Slå på|Stäng av) (.+)$/);
+    if (match) return `${leading}Turn ${match[1] === 'Slå på' ? 'on' : 'off'} ${match[2]}${dynamicTrailing}`;
     match = value.match(/^(\s*)Unit (\d+)(\s*)$/);
     if (match) return `${match[1]}Enhet ${match[2]}${match[3]}`;
     match = value.match(/^(\s*)Enhet (\d+)(\s*)$/);

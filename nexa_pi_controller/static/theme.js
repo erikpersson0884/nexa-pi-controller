@@ -121,7 +121,7 @@
       if (palette.backgroundImage) document.body.style.backgroundImage = palette.backgroundImage;
       else document.body.style.removeProperty('background-image');
     }
-    const channels = [1, 3, 5].map(index => parseInt(palette.accent.slice(index, index + 2), 16) / 255);
+    const channels = [1, 3, 5].map(index => Number.parseInt(palette.accent.slice(index, index + 2), 16) / 255);
     const luminance = channels.reduce((sum, channel, index) => {
       const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
       return sum + linear * [0.2126, 0.7152, 0.0722][index];

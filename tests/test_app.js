@@ -76,6 +76,24 @@ async function setup(t, {
   return {window, document: window.document, requests};
 }
 
+test('dynamic translations preserve whitespace and avoid retranslating Swedish text', async t => {
+  const {window} = await setup(t);
+  const translate = window.NexaI18n.translate;
+  const cases = [
+    ['  Turns on in 5 min  ', '  Slås på om 5 min  '],
+    ['Turns off · Weekdays\t', 'Slås av · vardagar\t'],
+    ['Options for Living room  ', 'Alternativ för Living room  '],
+    ['Turns on in  \n', 'Slås på om  \n'],
+    ['On · last sent \n 12:00 ', 'På · senast skickat \n 12:00 '],
+    ['  Stäng av Living room  ', '  Stäng av Living room  '],
+    ['Byt lösenord', 'Byt lösenord'],
+  ];
+  for (const [source, expected] of cases) assert.equal(translate(source, 'sv'), expected);
+  assert.equal(translate('Byt lösenord', 'en'), 'Change password');
+  const longText = `Options for ${' '.repeat(4096)}Lamp${' '.repeat(4096)}`;
+  assert.equal(translate(longText, 'sv'), longText.replace('Options for', 'Alternativ för'));
+});
+
 test('language preference translates the dashboard and persists on this device', async t => {
   const {window, document} = await setup(t, {
     devices: [{unit: 0, name: 'Off', state: false}],
@@ -828,13 +846,13 @@ test('sage controls and surfaces meet contrast requirements', async t => {
   document.head.append(stylesheet);
   const rootStyle = document.documentElement.style;
   const resolve = value => {
-    const match = value.match(/^var\((--[\w-]+)(?:,\s*[^)]+)?\)$/);
+    const match = value.match(/^var\((--[\w-]+)(?:,[^)]+)?\)$/);
     return match ? rootStyle.getPropertyValue(match[1]).trim() : value;
   };
   const contrast = (foreground, background) => {
     const luminance = color => {
       const channels = color.match(/^#([0-9a-f]{6})$/i)[1].match(/../g)
-        .map(channel => parseInt(channel, 16) / 255)
+        .map(channel => Number.parseInt(channel, 16) / 255)
         .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
       return channels.reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
     };
@@ -1422,6 +1440,29 @@ test('floors have separate rooms and can be added, renamed, and deleted', async 
   savedMap = requests.filter(request => request.url === '/api/map' && request.method === 'PUT').at(-1).body;
   assert.deepEqual(savedMap.floors.map(floor => floor.id), ['ground-floor']);
   assert.deepEqual(savedMap.rooms.map(room => room.id), ['r1']);
+});
+
+test('floor and room IDs use secure random bytes when randomUUID is unavailable', async t => {
+  const {window, document, requests} = await setup(t, {view: 'map'});
+  Object.defineProperty(window.crypto, 'randomUUID', {value: undefined, configurable: true});
+  let nextByte = 0;
+  window.crypto.getRandomValues = bytes => {
+    bytes.fill(++nextByte);
+    return bytes;
+  };
+
+  document.getElementById('floor-menu-toggle').click();
+  document.getElementById('add-floor').click();
+  submit(window, document.getElementById('floor-form'));
+  document.getElementById('add-room').click();
+  document.querySelector('#room-form [data-close="room-modal"]').click();
+  document.getElementById('done-map-edit').click();
+  await settle();
+
+  const savedMap = requests.find(request => request.url === '/api/map' && request.method === 'PUT').body;
+  assert.equal(savedMap.floors[1].id, `f${'01'.repeat(16)}`);
+  assert.equal(savedMap.rooms[0].id, `r${'02'.repeat(16)}`);
+  assert.equal(savedMap.rooms[0].floor_id, savedMap.floors[1].id);
 });
 
 test('map view and editing center each floor without saving changes on cancel', async t => {

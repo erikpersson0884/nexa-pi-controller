@@ -514,7 +514,7 @@ function renderGrid(list) {
         event.stopPropagation();
         return;
       }
-      send(device.unit, on ? 'off' : 'on');
+      void send(device.unit, on ? 'off' : 'on');
     };
     attachLongPress(tile, () => showDeviceMenu(wrap, device));
     const menuButton = el('button', 'menu-button tile-menu', '⋯');
@@ -792,7 +792,7 @@ function toggleRoom(room) {
     showToast('No outlets in this room');
     return;
   }
-  sendRoom(room, on > 0 ? 'off' : 'on');
+  void sendRoom(room, on > 0 ? 'off' : 'on');
 }
 
 async function sendRoom(room, action) {
@@ -881,7 +881,9 @@ async function addRoom() {
 }
 
 function createId(prefix) {
-  return crypto.randomUUID ? crypto.randomUUID() : `${prefix}${Date.now()}${Math.random().toString(16).slice(2)}`;
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return prefix + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function openFloorEditor(floor = null) {
@@ -1354,11 +1356,11 @@ function allOff() {
   if (allOffTimer !== null) {
     clearTimeout(allOffTimer);
     allOffTimer = null;
-    switchAll('on');
+    void switchAll('on');
   } else {
     allOffTimer = setTimeout(() => {
       allOffTimer = null;
-      switchAll('off');
+      void switchAll('off');
     }, ALL_OFF_DOUBLE_PRESS_MS);
   }
 }
