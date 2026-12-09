@@ -298,6 +298,7 @@ Hardware settings can be overridden with environment variables:
 | `PYTHONPATH=. python3 -m unittest discover -s tests -v` | Run the test suite |
 | `npm test` | Run JavaScript tests and Python tests with a Python coverage report (Node.js 22+) |
 | `npm run test:js` | Run browser-code and service worker tests |
+| `npm run test:js:coverage` | Run JavaScript tests and generate an LCOV report for `app.js` |
 | `npm run test:python` | Run Python tests and print a coverage report |
 | `npm run test:coverage` | Run both test suites, print JavaScript and Python coverage, and generate an LCOV report for `app.js` |
 | `PYTHONPATH=. python3 -m coverage run --source=nexa_pi_controller -m unittest discover -s tests && python3 -m coverage report` | Run tests and print a coverage report |

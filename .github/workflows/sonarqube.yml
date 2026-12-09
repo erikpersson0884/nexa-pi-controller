@@ -35,7 +35,7 @@ jobs:
         run: npm ci
 
       - name: Run JavaScript tests with coverage
-        run: npm run test:coverage
+        run: npm run test:js:coverage
 
       - name: Install test dependencies
         run: python -m pip install --upgrade pip -r requirements.txt

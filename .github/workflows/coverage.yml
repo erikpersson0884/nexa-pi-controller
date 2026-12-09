@@ -28,7 +28,7 @@ jobs:
         run: npm ci
 
       - name: Run JavaScript tests with coverage
-        run: npm run test:coverage
+        run: npm run test:js:coverage
 
       - name: Upload JavaScript coverage
         uses: actions/upload-artifact@v4
